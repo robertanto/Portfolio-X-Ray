@@ -15,6 +15,7 @@ pip-delete-this-directory.txt
 
 data/
 *.csv
+backlog.md
 
 --- Generated Reports ---
 
