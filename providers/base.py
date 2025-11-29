@@ -78,7 +78,7 @@ class ETFProvider(ABC):
                 df[col] = "Unknown" if col != "weight" else 0.0
         
         # Keep only required columns
-        df = df[self.REQUIRED_COLUMNS]
+        df = df[self.REQUIRED_COLUMNS].copy()
         
         # --- FIX START ---
         # 1. Fill NaNs in string columns so downstream filters don't crash

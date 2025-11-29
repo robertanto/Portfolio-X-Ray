@@ -7,15 +7,25 @@ from .base import ETFProvider
 
 class ISharesProvider(ETFProvider):
     HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; PortfolioBot/1.0)"}
-    SEARCH_TEXT_IT = "informazioni dettagliate sulle partecipazioni"
+    SEARCH_TEXTS = [
+        "informazioni dettagliate sulle partecipazioni",  # IT
+        "detailed holdings and analytics",                # US/UK
+        "scarica le partecipazioni",                      # Alternative IT
+        "download holdings"                               # Alternative EN
+    ]
     
     COLUMN_MAPPING = {
         "ticker dell'emittente": "ticker",
+        "issuer ticker": "ticker",
         "nome": "name",
+        "name": "name",
         "settore": "sector",
+        "sector": "sector",
         "area geografica": "country",
+        "location": "country",
         "asset class": "asset_class",
-        "ponderazione (%)": "weight"
+        "ponderazione (%)": "weight",
+        "weight (%)": "weight"
     }
 
     def can_handle(self, url: str) -> bool:
@@ -36,9 +46,14 @@ class ISharesProvider(ETFProvider):
         soup = BeautifulSoup(r.text, "lxml")
 
         for a in soup.find_all("a", href=True):
+            href = a["href"]
+            if href.startswith("#") or href.startswith("javascript"):
+                continue
+                
             text = (a.get_text() or "").strip().lower()
-            if self.SEARCH_TEXT_IT in text:
-                return urllib.parse.urljoin(page_url, a["href"])
+            for search_text in self.SEARCH_TEXTS:
+                if search_text in text:
+                    return urllib.parse.urljoin(page_url, href)
         raise RuntimeError(f"CSV link not found on page: {page_url}")
 
     def _parse_raw(self, raw_data: bytes) -> pd.DataFrame:

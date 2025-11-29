@@ -161,8 +161,14 @@ else:
     col1, col2, col3, col4 = st.columns(4)
     
     if not global_asset.empty and "asset_class" in global_asset.columns:
-        equity_exposure = global_asset[global_asset["asset_class"].str.lower() == "azionario"]["weight"].sum()
-        bond_exposure = global_asset[global_asset["asset_class"].str.lower().str.contains("obbligazionario|bond")]["weight"].sum()
+        # Use broader checks (English + Italian)
+        equity_exposure = global_asset[
+            global_asset["asset_class"].str.lower().str.contains("azionario|equity", na=False)
+        ]["weight"].sum()
+        
+        bond_exposure = global_asset[
+            global_asset["asset_class"].str.lower().str.contains("obbligazionario|bond", na=False)
+        ]["weight"].sum()
     else:
         equity_exposure = 0
         bond_exposure = 0
