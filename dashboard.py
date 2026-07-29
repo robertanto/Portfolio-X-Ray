@@ -17,17 +17,17 @@ st.markdown("""
     <style>
     .big-font {
         font-size:20px !important;
-        color: #555;
+        opacity: 0.7;
     }
     .stMetric {
-        background-color: #f0f2f6;
+        background-color: rgba(128, 128, 128, 0.15);
         padding: 10px;
         border-radius: 10px;
     }
     .stExpander {
-        border: 1px solid #e0e0e0;
+        border: 1px solid rgba(128, 128, 128, 0.3);
         border-radius: 8px;
-        background-color: #ffffff;
+        background-color: rgba(128, 128, 128, 0.08);
     }
     </style>
     """, unsafe_allow_html=True)
