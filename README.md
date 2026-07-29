@@ -1,6 +1,6 @@
 # Portfolio X-Ray 📊
 
-**Portfolio X-Ray** is a Python-based tool designed to analyze investment portfolios with a specific focus on looking through **iShares ETFs**. It scrapes the underlying holdings from the iShares (Italy) website, aggregates them with your manual assets (Crypto, Cash, etc.), and provides a deep-dive interactive dashboard.
+**Portfolio X-Ray** is a Python-based tool designed to analyze investment portfolios with a specific focus on looking through **ETFs** (currently **iShares** and **Amundi**). It scrapes/queries the underlying holdings for each ETF provider, aggregates them with your manual assets (Crypto, Cash, etc.), and provides a deep-dive interactive dashboard.
 
 <img src="./assets/global.png" style="max-width:600px; width:100%">
 
@@ -21,10 +21,11 @@
 ## 📂 Project Structure
 
 -   **`dashboard.py`**: The frontend application (Streamlit). Handles the UI and interactive plotting.
--   **`portfolio_manager.py`**: The core logic. Handles scraping, CSV cleaning, parsing, and data aggregation.
+-   **`portfolio_manager.py`**: The core logic. Fetches holdings per provider, applies portfolio weights, and aggregates the data.
+-   **`providers/`**: Plug-and-play ETF providers. Each provider (e.g. `ishares.py`, `amundi.py`) implements downloading and parsing for one ETF issuer; `factory.py` picks the right provider based on the URL. Add a new issuer by dropping in a new provider class and registering it in the factory.
 -   **`portfolio.yaml`**: (Optional) Your initial portfolio configuration file.
 -   **`requirements.txt`**: Python dependencies.
--   **`data/`**: Directory where raw and processed CSV files are stored.
+-   **`data/`**: Directory where raw and processed CSV/JSON files are stored.
 
 ## 🚀 Installation
 
@@ -73,5 +74,9 @@ python -m streamlit run dashboard.py
 
 ## ⚠️ Disclaimer
 
-This tool relies on the specific HTML structure of the iShares Italy website. If they change their website layout, the scraper (`ISharesDownloader`) may need updating.
+This tool relies on provider-specific website structures and internal APIs, which are not officially documented and may change without notice:
+-   **iShares**: relies on the HTML structure of the iShares Italy website (`ISharesProvider`) to locate the holdings CSV.
+-   **Amundi**: relies on an internal, undocumented ProductAPI endpoint (`AmundiProvider`) used by the Amundi ETF website's own composition export feature.
+
+If either provider changes their website or API, the corresponding scraper may need updating.
 This tool is for informational purposes only and does not constitute financial advice.

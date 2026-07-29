@@ -17,17 +17,17 @@ st.markdown("""
     <style>
     .big-font {
         font-size:20px !important;
-        color: #555;
+        opacity: 0.7;
     }
     .stMetric {
-        background-color: #f0f2f6;
+        background-color: rgba(128, 128, 128, 0.15);
         padding: 10px;
         border-radius: 10px;
     }
     .stExpander {
-        border: 1px solid #e0e0e0;
+        border: 1px solid rgba(128, 128, 128, 0.3);
         border-radius: 8px;
-        background-color: #ffffff;
+        background-color: rgba(128, 128, 128, 0.08);
     }
     </style>
     """, unsafe_allow_html=True)
@@ -161,8 +161,14 @@ else:
     col1, col2, col3, col4 = st.columns(4)
     
     if not global_asset.empty and "asset_class" in global_asset.columns:
-        equity_exposure = global_asset[global_asset["asset_class"].str.lower() == "azionario"]["weight"].sum()
-        bond_exposure = global_asset[global_asset["asset_class"].str.lower().str.contains("obbligazionario|bond")]["weight"].sum()
+        # Use broader checks (English + Italian)
+        equity_exposure = global_asset[
+            global_asset["asset_class"].str.lower().str.contains("azionario|equity", na=False)
+        ]["weight"].sum()
+        
+        bond_exposure = global_asset[
+            global_asset["asset_class"].str.lower().str.contains("obbligazionario|bond", na=False)
+        ]["weight"].sum()
     else:
         equity_exposure = 0
         bond_exposure = 0
@@ -198,6 +204,7 @@ else:
             st.subheader("Asset Allocation")
             if not global_asset.empty:
                 fig_asset = px.pie(global_asset, values='weight', names='asset_class', hole=0.4, color_discrete_sequence=px.colors.qualitative.Pastel)
+                fig_asset.update_traces(hovertemplate='%{label}: %{value:.2%}')
                 st.plotly_chart(fig_asset, use_container_width=True)
             else:
                 st.info("No asset data available.")
@@ -208,6 +215,7 @@ else:
                 fig_geo = px.bar(global_country.head(10), x='weight', y='country', orientation='h', 
                                 text_auto='.2%', title="Top 10 Countries (All Assets)", color='weight', color_continuous_scale='Bluyl')
                 fig_geo.update_layout(yaxis={'categoryorder':'total ascending'})
+                fig_geo.update_traces(hovertemplate='Country: %{y}<br>Weight: %{x:.2%}')
                 st.plotly_chart(fig_geo, use_container_width=True)
             else:
                 st.info("No country data available.")
@@ -221,6 +229,7 @@ else:
             df_sector = views.get("equity_by_sector", pd.DataFrame())
             if not df_sector.empty:
                 fig_sec = px.treemap(df_sector, path=['sector'], values='weight_norm', color='weight_norm', color_continuous_scale='RdBu')
+                fig_sec.update_traces(hovertemplate='Sector: %{label}<br>Weight: %{value:.2%}')
                 st.plotly_chart(fig_sec, use_container_width=True)
             else:
                 st.info("No equity sector data.")
@@ -232,6 +241,7 @@ else:
                 fig_eq_geo = px.bar(df_eq_country.head(10), x='weight_norm', y='country', orientation='h',
                                     text_auto='.2%', color='weight_norm', color_continuous_scale='Viridis')
                 fig_eq_geo.update_layout(yaxis={'categoryorder':'total ascending'})
+                fig_eq_geo.update_traces(hovertemplate='Country: %{y}<br>Weight: %{x:.2%}')
                 st.plotly_chart(fig_eq_geo, use_container_width=True)
             else:
                 st.info("No equity country data.")
@@ -240,6 +250,7 @@ else:
         df_stock = views.get("equity_by_stock", pd.DataFrame())
         if not df_stock.empty:
             fig_stock = px.bar(df_stock.head(15), x='name', y='weight_norm', color='weight_norm', title="Top Stocks")
+            fig_stock.update_traces(hovertemplate='Stock: %{x}<br>Weight: %{y:.2%}')
             st.plotly_chart(fig_stock, use_container_width=True)
         else:
             st.info("No equity stock data.")
@@ -261,6 +272,7 @@ else:
                 fig_bonds = px.bar(df_bonds_filtered, x='weight_norm', y='sector', orientation='h',
                                    text_auto='.2%', color='weight_norm', color_continuous_scale='Blues')
                 fig_bonds.update_layout(yaxis={'categoryorder':'total ascending'})
+                fig_bonds.update_traces(hovertemplate='Type: %{y}<br>Weight: %{x:.2%}')
                 st.plotly_chart(fig_bonds, use_container_width=True)
             else:
                 st.info("No Bond exposure detected.")
@@ -272,6 +284,7 @@ else:
                 fig_bd_geo = px.bar(df_bond_country.head(10), x='weight_norm', y='country', orientation='h',
                                     text_auto='.2%', color='weight_norm', color_continuous_scale='Teal')
                 fig_bd_geo.update_layout(yaxis={'categoryorder':'total ascending'})
+                fig_bd_geo.update_traces(hovertemplate='Country: %{y}<br>Weight: %{x:.2%}')
                 st.plotly_chart(fig_bd_geo, use_container_width=True)
             else:
                 st.info("No bond country data.")
