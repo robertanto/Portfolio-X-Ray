@@ -11,6 +11,41 @@ logger = logging.getLogger(__name__)
 DATA_DIR = Path("data")
 RAW_DIR = DATA_DIR / "raw"
 
+# Ordered bucket labels for the bond time-to-maturity distribution.
+# "N/A" covers holdings a provider couldn't resolve a maturity date for.
+MATURITY_BUCKET_ORDER = ["0-1y", "1-3y", "3-5y", "5-7y", "7-10y", "10-20y", "20y+", "N/A"]
+
+
+def is_equity_class(asset_class: pd.Series) -> pd.Series:
+    """
+    "azionario" must be an exact match, not a substring check: "Obbligazionario"
+    (Italian for Bond) contains "azionario" as a substring and would otherwise
+    incorrectly count bonds as equity.
+    """
+    return asset_class.str.lower().eq("azionario") | asset_class.str.lower().str.contains("equity", na=False)
+
+
+def is_bond_class(asset_class: pd.Series) -> pd.Series:
+    return asset_class.str.lower().str.contains("obbligazionario|bond", na=False)
+
+
+def _bucket_maturity(value: float) -> str:
+    if pd.isna(value):
+        return "N/A"
+    if value <= 1:
+        return "0-1y"
+    if value <= 3:
+        return "1-3y"
+    if value <= 5:
+        return "3-5y"
+    if value <= 7:
+        return "5-7y"
+    if value <= 10:
+        return "7-10y"
+    if value <= 20:
+        return "10-20y"
+    return "20y+"
+
 class PortfolioManager:
     def __init__(self, portfolio_config: List[Dict]):
         self.config = portfolio_config
@@ -77,35 +112,41 @@ class PortfolioManager:
         # --- FIX: Use na=False to treat NaNs as False instead of crashing ---
         
         # 1. Equity Logic
-        # Check for "azionario" (Equity). Ensure we handle NaNs safely.
-        is_equity = df["asset_class"].str.lower().eq("azionario") | df["asset_class"].str.lower().str.contains("equity", na=False)
-        equities = df[is_equity].copy()
-        
+        equities = df[is_equity_class(df["asset_class"])].copy()
+
         if not equities.empty:
             equities["weight_norm"] = equities["weight"] / equities["weight"].sum()
         else:
             equities["weight_norm"] = 0
 
         # 2. Bond Logic
-        # Check for "obbligazionario" or "bond". Pass na=False!
-        is_bond = df["asset_class"].str.lower().str.contains("obbligazionario|bond", na=False)
-        bonds = df[is_bond].copy()
+        bonds = df[is_bond_class(df["asset_class"])].copy()
         
         if not bonds.empty:
             bonds["weight_norm"] = bonds["weight"] / bonds["weight"].sum()
         else:
              bonds["weight_norm"] = 0
 
+        # 3. Bond Time-to-Maturity Distribution
+        # "years_to_maturity" may be entirely absent if no fetched provider supplied it
+        # (e.g. manual-assets-only portfolios)
+        if "years_to_maturity" not in bonds.columns:
+            bonds["years_to_maturity"] = pd.NA
+        bonds["maturity_bucket"] = bonds["years_to_maturity"].apply(_bucket_maturity) if not bonds.empty else pd.Series(dtype=object)
+        bond_by_maturity = bonds.groupby("maturity_bucket")["weight_norm"].sum().reset_index()
+        bond_by_maturity["_order"] = bond_by_maturity["maturity_bucket"].map(MATURITY_BUCKET_ORDER.index)
+        bond_by_maturity = bond_by_maturity.sort_values("_order").drop(columns="_order")
+
         # ... (Rest of the function remains the same) ...
-        
+
         return {
             "global_by_asset": group_sort(df, "asset_class"),
             "global_by_country": group_sort(df, "country"),
-            "global_by_sector": group_sort(df, "sector"),
             "equity_by_stock": equities.groupby(["ticker", "name"])["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
             "equity_by_sector": equities.groupby("sector")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
             "equity_by_country": equities.groupby("country")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
             "bond_by_type": bonds.groupby("sector")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
             "bond_by_country": bonds.groupby("country")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
+            "bond_by_maturity": bond_by_maturity,
             "all_holdings": df.sort_values("weight", ascending=False)
         }

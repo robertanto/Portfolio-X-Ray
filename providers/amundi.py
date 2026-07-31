@@ -1,7 +1,39 @@
 import re
 import requests
 import pandas as pd
+from datetime import datetime
 from .base import ETFProvider
+
+_MONTH_ABBR = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+
+# Amundi's composition API has no structured maturity field, but bond names embed
+# the maturity date as text, e.g. "FRANCE OAT 0.75% 25May28" or "DBR 2.6 05/15/41".
+_MATURITY_PATTERNS = [
+    re.compile(r"(?P<day>\d{1,2})(?P<mon>[A-Za-z]{3})(?P<year>\d{2})\b"),
+    re.compile(r"(?P<mon>\d{1,2})/(?P<day>\d{1,2})/(?P<year>\d{2})\b"),
+]
+
+
+def _extract_maturity_years(name):
+    if not name:
+        return None
+    for pattern in _MATURITY_PATTERNS:
+        match = pattern.search(name)
+        if not match:
+            continue
+        groups = match.groupdict()
+        month = _MONTH_ABBR.get(groups["mon"].lower()) if not groups["mon"].isdigit() else int(groups["mon"])
+        if not month:
+            continue
+        try:
+            maturity_date = datetime(2000 + int(groups["year"]), month, int(groups["day"]))
+        except ValueError:
+            continue
+        return (maturity_date - datetime.now()).days / 365.25
+    return None
 
 
 class AmundiProvider(ETFProvider):
@@ -66,13 +98,18 @@ class AmundiProvider(ETFProvider):
         for row in rows:
             c = row.get("compositionCharacteristics", {})
             asset_type = c.get("type")
+            name = c.get("name")
+            asset_class = self.TYPE_TO_ASSET_CLASS.get(asset_type, asset_type)
             records.append({
                 "ticker": c.get("isin"),
-                "name": c.get("name"),
+                "name": name,
                 "sector": c.get("sector"),
                 "country": c.get("countryOfRisk"),
-                "asset_class": self.TYPE_TO_ASSET_CLASS.get(asset_type, asset_type),
-                "weight": row.get("weight", c.get("weight"))
+                "asset_class": asset_class,
+                "weight": row.get("weight", c.get("weight")),
+                # Only bond names reliably embed a maturity date; avoid false-positive
+                # matches on equity/company names that happen to contain digits.
+                "years_to_maturity": _extract_maturity_years(name) if asset_class == "Bond" else None
             })
 
         return pd.DataFrame(records)

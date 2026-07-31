@@ -1,6 +1,7 @@
 import requests
 import urllib.parse
 import pandas as pd
+from datetime import datetime
 from io import BytesIO
 from bs4 import BeautifulSoup
 from .base import ETFProvider
@@ -25,7 +26,10 @@ class ISharesProvider(ETFProvider):
         "location": "country",
         "asset class": "asset_class",
         "ponderazione (%)": "weight",
-        "weight (%)": "weight"
+        "weight (%)": "weight",
+        # Maturity date only appears on bond-fund CSVs.
+        "scadenza": "maturity_date",
+        "maturity": "maturity_date",
     }
 
     def can_handle(self, url: str) -> bool:
@@ -90,11 +94,16 @@ class ISharesProvider(ETFProvider):
                 .str.replace(".", "", regex=False)
                 .str.replace(",", ".", regex=False)
             )
-        
+
         # Scale Weight (approximate logic: if sum > 1.5, divide by 100)
         # Note: Ideally we check the column content, but this heuristic works for iShares
         temp_sum = pd.to_numeric(df["weight"], errors='coerce').sum()
         if temp_sum > 1.5:
             df["weight"] = pd.to_numeric(df["weight"], errors='coerce') / 100.0
-            
+
+        # Convert maturity date ("25/08/2033", or "-" for non-bond rows) into years-to-maturity
+        if "maturity_date" in df.columns:
+            parsed_dates = pd.to_datetime(df["maturity_date"], format="%d/%m/%Y", errors="coerce")
+            df["years_to_maturity"] = (parsed_dates - datetime.now()).dt.days / 365.25
+
         return df

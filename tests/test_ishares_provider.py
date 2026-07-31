@@ -2,6 +2,7 @@ import pytest
 from unittest.mock import MagicMock, patch
 import pandas as pd
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 # Ensure we can import from parent directory
@@ -86,10 +87,48 @@ def test_parse_raw_english(provider):
 Issuer Ticker,Name,Sector,Location,Asset Class,Weight (%)
 NVDA,Nvidia Corp,Technology,United States,Equity,3.10
     """
-    
+
     df = provider._parse_raw(csv_content)
-    
+
     assert not df.empty
     assert len(df) == 1
     assert df.iloc[0]["ticker"] == "NVDA"
     assert df.iloc[0]["weight"] == 0.031
+
+def test_parse_raw_bond_maturity(provider):
+    # iShares bond CSVs include a "Scadenza" (maturity date, DD/MM/YYYY) column
+    date_5y = (datetime.now() + timedelta(days=365 * 5)).strftime("%d/%m/%Y")
+    date_10y = (datetime.now() + timedelta(days=365 * 10)).strftime("%d/%m/%Y")
+    csv_content = f"""
+Ticker dell'emittente,Nome,Settore,Area Geografica,Asset Class,Ponderazione (%),Scadenza
+TNOTE,TREASURY NOTE,Buoni Del Tesoro,Stati Uniti,Obbligazionario,0.24,{date_5y}
+FNFS,FNMA 30YR,Agency Fixed Rate,Stati Uniti,Obbligazionario,0.24,{date_10y}
+    """.encode("utf-8")
+
+    df = provider._parse_raw(csv_content)
+
+    assert "years_to_maturity" in df.columns
+    assert df.iloc[0]["years_to_maturity"] == pytest.approx(5.0, abs=0.02)
+    assert df.iloc[1]["years_to_maturity"] == pytest.approx(10.0, abs=0.02)
+
+def test_parse_raw_maturity_placeholder_becomes_nan(provider):
+    # Non-bond rows (e.g. money market instruments) export "-" instead of a date
+    csv_content = b"""
+Ticker dell'emittente,Nome,Settore,Area Geografica,Asset Class,Ponderazione (%),Scadenza
+-,BLK ICS USD LEAF AGENCY DIST,Liquidita,Irlanda,Money Market,2.20,-
+    """
+
+    df = provider._parse_raw(csv_content)
+
+    assert "years_to_maturity" in df.columns
+    assert pd.isna(df.iloc[0]["years_to_maturity"])
+
+def test_parse_raw_equity_has_no_maturity_column(provider):
+    # Equity CSVs simply don't carry a maturity column at all
+    csv_content = b"""
+Ticker dell'emittente,Nome,Settore,Area geografica,Asset Class,Ponderazione (%)
+AAPL,Apple Inc,Tecnologia,Stati Uniti,Azionario,5.50
+    """
+
+    df = provider._parse_raw(csv_content)
+    assert "years_to_maturity" not in df.columns

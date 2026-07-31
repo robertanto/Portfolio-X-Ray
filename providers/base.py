@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 import re
 import urllib.parse
+from .taxonomy import normalize_sector
 
 logger = logging.getLogger(__name__)
 
@@ -12,6 +13,9 @@ class ETFProvider(ABC):
     Abstract Base Class with built-in Caching.
     """
     REQUIRED_COLUMNS = ["ticker", "name", "sector", "country", "asset_class", "weight"]
+    # Numeric columns that not every provider can supply (e.g. bond time-to-maturity).
+    # Missing ones are filled with NaN rather than forced/faked.
+    OPTIONAL_NUMERIC_COLUMNS = ["years_to_maturity"]
 
     @abstractmethod
     def can_handle(self, url: str) -> bool:
@@ -76,10 +80,14 @@ class ETFProvider(ABC):
             if col not in df.columns:
                 # Create missing columns
                 df[col] = "Unknown" if col != "weight" else 0.0
-        
-        # Keep only required columns
-        df = df[self.REQUIRED_COLUMNS].copy()
-        
+
+        for col in self.OPTIONAL_NUMERIC_COLUMNS:
+            if col not in df.columns:
+                df[col] = pd.NA
+
+        # Keep only required + optional columns
+        df = df[self.REQUIRED_COLUMNS + self.OPTIONAL_NUMERIC_COLUMNS].copy()
+
         # --- FIX START ---
         # 1. Fill NaNs in string columns so downstream filters don't crash
         str_cols = ["ticker", "name", "sector", "country", "asset_class"]
@@ -90,5 +98,14 @@ class ETFProvider(ABC):
 
         # 2. Ensure weight is numeric
         df["weight"] = pd.to_numeric(df["weight"], errors="coerce").fillna(0.0)
-        
+
+        # 2b. Normalize "sector" across providers: equity sectors are translated to a
+        # canonical English GICS-11 label, bond categories are bucketed coarsely.
+        # See providers/taxonomy.py for why these can't just be merged as-is.
+        df["sector"] = df.apply(lambda row: normalize_sector(row["sector"], row["asset_class"]), axis=1)
+
+        # 3. Optional numeric columns stay NaN when a provider can't supply them
+        for col in self.OPTIONAL_NUMERIC_COLUMNS:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+
         return df

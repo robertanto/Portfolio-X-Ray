@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.express as px
 import yaml
 from pathlib import Path
-from portfolio_manager import PortfolioManager
+from portfolio_manager import PortfolioManager, MATURITY_BUCKET_ORDER, is_equity_class, is_bond_class
 
 # --- Page Configuration ---
 st.set_page_config(
@@ -155,20 +155,13 @@ else:
     all_holdings = views.get("all_holdings", pd.DataFrame())
     global_asset = views.get("global_by_asset", pd.DataFrame())
     global_country = views.get("global_by_country", pd.DataFrame())
-    global_sector = views.get("global_by_sector", pd.DataFrame())
 
     # --- Metrics Calculation ---
     col1, col2, col3, col4 = st.columns(4)
     
     if not global_asset.empty and "asset_class" in global_asset.columns:
-        # Use broader checks (English + Italian)
-        equity_exposure = global_asset[
-            global_asset["asset_class"].str.lower().str.contains("azionario|equity", na=False)
-        ]["weight"].sum()
-        
-        bond_exposure = global_asset[
-            global_asset["asset_class"].str.lower().str.contains("obbligazionario|bond", na=False)
-        ]["weight"].sum()
+        equity_exposure = global_asset[is_equity_class(global_asset["asset_class"])]["weight"].sum()
+        bond_exposure = global_asset[is_bond_class(global_asset["asset_class"])]["weight"].sum()
     else:
         equity_exposure = 0
         bond_exposure = 0
@@ -180,9 +173,17 @@ else:
         top_country_name = "N/A"
         top_country_pct = 0
         
-    if not global_sector.empty:
-        top_sector_name = global_sector.iloc[0]['sector']
-        top_sector_pct = global_sector.iloc[0]['weight']
+    # "Sector" only means the same thing (GICS-style industry) for equities - a bond's
+    # "sector" is really its type (Government, Corporate, ...), not comparable in one ranking.
+    if not all_holdings.empty and "asset_class" in all_holdings.columns:
+        equity_holdings = all_holdings[is_equity_class(all_holdings["asset_class"])]
+        top_equity_sector = equity_holdings.groupby("sector")["weight"].sum().sort_values(ascending=False)
+    else:
+        top_equity_sector = pd.Series(dtype=float)
+
+    if not top_equity_sector.empty:
+        top_sector_name = top_equity_sector.index[0]
+        top_sector_pct = top_equity_sector.iloc[0]
     else:
         top_sector_name = "N/A"
         top_sector_pct = 0
@@ -190,7 +191,7 @@ else:
     col1.metric("Equity Allocation", f"{equity_exposure:.2%}")
     col2.metric("Bond Allocation", f"{bond_exposure:.2%}")
     col3.metric("Top Country", top_country_name, f"{top_country_pct:.2%}")
-    col4.metric("Top Sector (Global)", top_sector_name, f"{top_sector_pct:.2%}")
+    col4.metric("Top Equity Sector", top_sector_name, f"{top_sector_pct:.2%}")
 
     st.divider()
 
@@ -288,6 +289,22 @@ else:
                 st.plotly_chart(fig_bd_geo, use_container_width=True)
             else:
                 st.info("No bond country data.")
+
+        st.subheader("Maturity Distribution")
+        df_bond_maturity = views.get("bond_by_maturity", pd.DataFrame())
+        if not df_bond_maturity.empty:
+            na_weight = df_bond_maturity.loc[df_bond_maturity['maturity_bucket'] == 'N/A', 'weight_norm'].sum()
+            if na_weight > 0:
+                st.caption(f"Maturity unknown for {na_weight:.1%} of your bond weight (couldn't resolve a maturity date for those holdings).")
+
+            fig_maturity = px.bar(df_bond_maturity, x='maturity_bucket', y='weight_norm',
+                                   text_auto='.2%', color='weight_norm', color_continuous_scale='Purples',
+                                   category_orders={'maturity_bucket': MATURITY_BUCKET_ORDER})
+            fig_maturity.update_layout(xaxis_title="Time to Maturity", yaxis_title="Weight (% of Bonds)")
+            fig_maturity.update_traces(hovertemplate='Maturity: %{x}<br>Weight: %{y:.2%}')
+            st.plotly_chart(fig_maturity, use_container_width=True)
+        else:
+            st.info("No bond maturity data.")
 
     # TAB 4: RAW DATA
     with tab4:

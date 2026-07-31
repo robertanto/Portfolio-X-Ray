@@ -44,6 +44,22 @@ def test_validate_output_adds_missing_columns(provider):
     assert validated_df.iloc[0]["sector"] == "Unknown"
     assert validated_df.iloc[0]["country"] == "Unknown"
 
+def test_validate_output_adds_missing_maturity_as_nan(provider):
+    """years_to_maturity is optional: providers that don't supply it get NaN, not a crash"""
+    df = pd.DataFrame([{"ticker": "TEST", "weight": 10.0}])
+
+    validated_df = provider._validate_output(df)
+
+    assert "years_to_maturity" in validated_df.columns
+    assert pd.isna(validated_df.iloc[0]["years_to_maturity"])
+
+def test_validate_output_coerces_maturity_to_numeric(provider):
+    df = pd.DataFrame([{"ticker": "TEST", "weight": 10.0, "years_to_maturity": "4.5"}])
+
+    validated_df = provider._validate_output(df)
+
+    assert validated_df.iloc[0]["years_to_maturity"] == pytest.approx(4.5)
+
 def test_validate_output_handles_nans(provider):
     """Test that NaNs in string columns are converted to 'Unknown'"""
     df = pd.DataFrame([{
@@ -60,6 +76,18 @@ def test_validate_output_handles_nans(provider):
     assert validated_df.iloc[0]["name"] == "Unknown"
     assert validated_df.iloc[0]["country"] == "Unknown"
     assert validated_df.iloc[0]["weight"] == 5.5
+
+def test_validate_output_normalizes_sector_by_asset_class(provider):
+    """_validate_output wires sector values through providers.taxonomy.normalize_sector"""
+    df = pd.DataFrame([
+        {"ticker": "A", "sector": "Finanziari", "asset_class": "Equity", "weight": 5.0},
+        {"ticker": "B", "sector": "Buoni Del Tesoro", "asset_class": "Bond", "weight": 5.0},
+    ])
+
+    validated_df = provider._validate_output(df)
+
+    assert validated_df.iloc[0]["sector"] == "Financials"
+    assert validated_df.iloc[1]["sector"] == "Government"
 
 def test_fetch_holdings_uses_cache(provider, temp_cache_dir):
     """Test that fetch_holdings uses cached file if available"""

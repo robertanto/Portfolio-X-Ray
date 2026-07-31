@@ -84,6 +84,59 @@ def test_parse_raw_equity_and_bond_mapping(provider):
     assert df.iloc[2]["asset_class"] == "Liquidità"
     assert df.iloc[0]["weight"] == 0.0909
 
+def test_parse_raw_bond_maturity_extracted_from_name(provider):
+    # Amundi's API has no structured maturity field - it's embedded in the bond name.
+    payload = {
+        "products": [{
+            "composition": {
+                "totalNumberOfInstruments": 2,
+                "compositionData": [
+                    {
+                        "compositionCharacteristics": {
+                            "isin": "FR0013286192", "name": "FRANCE OAT 0.75% 25May28",
+                            "sector": "Government", "countryOfRisk": "France",
+                            "type": "GOVERNMENT", "weight": 0.0347
+                        },
+                        "weight": 0.0347
+                    },
+                    {
+                        "compositionCharacteristics": {
+                            "isin": "US912828XXXX", "name": "DBR 2.6 05/15/41",
+                            "sector": "Government", "countryOfRisk": "Germany",
+                            "type": "GOVERNMENT", "weight": 0.02
+                        },
+                        "weight": 0.02
+                    }
+                ]
+            }
+        }]
+    }
+    df = provider._parse_raw(json.dumps(payload).encode("utf-8"))
+
+    # May 2028 and May 2041 are both several years out - just check the right decade
+    assert df.iloc[0]["years_to_maturity"] > 0
+    assert df.iloc[1]["years_to_maturity"] > df.iloc[0]["years_to_maturity"]
+
+def test_parse_raw_equity_has_no_maturity_even_with_digits_in_name(provider):
+    payload = {
+        "products": [{
+            "composition": {
+                "totalNumberOfInstruments": 1,
+                "compositionData": [{
+                    "compositionCharacteristics": {
+                        "isin": "US0378331005", "name": "3M CO",
+                        "sector": "Industrials", "countryOfRisk": "United States",
+                        "type": "EQUITY_ORDINARY", "weight": 0.01
+                    },
+                    "weight": 0.01
+                }]
+            }
+        }]
+    }
+    df = provider._parse_raw(json.dumps(payload).encode("utf-8"))
+
+    assert pd.isna(df.iloc[0]["years_to_maturity"])
+
 def test_parse_raw_no_products_raises(provider):
     with pytest.raises(RuntimeError, match="No product data"):
         provider._parse_raw(b'{"products": []}')
