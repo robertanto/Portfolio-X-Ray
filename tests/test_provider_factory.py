@@ -8,6 +8,7 @@ sys.path.append(str(Path(__file__).parent.parent))
 from providers.factory import ProviderFactory
 from providers.ishares import ISharesProvider
 from providers.amundi import AmundiProvider
+from providers.vanguard import VanguardProvider
 
 def test_get_provider_ishares():
     url = "https://www.ishares.com/it/products/123"
@@ -23,6 +24,11 @@ def test_get_provider_amundi():
     url = "https://www.amundietf.it/it/privati/products/equity/foo/lu1681043599"
     provider = ProviderFactory.get_provider(url)
     assert isinstance(provider, AmundiProvider)
+
+def test_get_provider_vanguard():
+    url = "https://www.it.vanguard/investitori-privati/prodotti/etf/azionario/E038/foo"
+    provider = ProviderFactory.get_provider(url)
+    assert isinstance(provider, VanguardProvider)
 
 def test_get_provider_unknown():
     url = "https://www.google.com"

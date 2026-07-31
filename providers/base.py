@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 import re
 import urllib.parse
-from .taxonomy import normalize_sector
+from .taxonomy import normalize_sector, normalize_asset_class, normalize_country
 
 logger = logging.getLogger(__name__)
 
@@ -99,10 +99,13 @@ class ETFProvider(ABC):
         # 2. Ensure weight is numeric
         df["weight"] = pd.to_numeric(df["weight"], errors="coerce").fillna(0.0)
 
-        # 2b. Normalize "sector" across providers: equity sectors are translated to a
-        # canonical English GICS-11 label, bond categories are bucketed coarsely.
-        # See providers/taxonomy.py for why these can't just be merged as-is.
+        # 2b. Normalize asset_class/sector/country across providers: same real category,
+        # different raw labels per provider (Italian, English, ISO codes...). Without
+        # this, the same country/sector/asset class shows up as separate entries once
+        # holdings from multiple providers are combined. See providers/taxonomy.py.
+        df["asset_class"] = df["asset_class"].apply(normalize_asset_class)
         df["sector"] = df.apply(lambda row: normalize_sector(row["sector"], row["asset_class"]), axis=1)
+        df["country"] = df["country"].apply(normalize_country)
 
         # 3. Optional numeric columns stay NaN when a provider can't supply them
         for col in self.OPTIONAL_NUMERIC_COLUMNS:

@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).parent.parent))
 
-from providers.taxonomy import normalize_sector
+from providers.taxonomy import normalize_sector, normalize_asset_class, normalize_country
 
 def test_equity_sector_translated_from_italian():
     assert normalize_sector("Finanziari", "Equity") == "Financials"
@@ -47,3 +47,54 @@ def test_non_equity_non_bond_asset_class_passes_through():
 
 def test_none_sector_passes_through():
     assert normalize_sector(None, "Equity") is None
+
+def test_asset_class_italian_and_english_merge():
+    # Regression: iShares (Italian) and Amundi/Vanguard (English) must land on the
+    # same label, or the same real category shows up twice in the Overview pie chart.
+    assert normalize_asset_class("Azionario") == "Equity"
+    assert normalize_asset_class("Equity") == "Equity"
+    assert normalize_asset_class("Obbligazionario") == "Bond"
+    assert normalize_asset_class("Bond") == "Bond"
+
+def test_asset_class_azionario_is_exact_match_not_substring():
+    # "Obbligazionario" contains "azionario" as a literal substring - must not match Equity.
+    assert normalize_asset_class("Obbligazionario") != "Equity"
+
+def test_asset_class_cash_variants_unified():
+    assert normalize_asset_class("Liquidità e/o derivati") == "Liquidità"
+    assert normalize_asset_class("Contanti") == "Liquidità"
+    assert normalize_asset_class("Money Market") == "Liquidità"
+    assert normalize_asset_class("Cash Collateral and Margins") == "Liquidità"
+
+def test_asset_class_unrecognized_passes_through():
+    assert normalize_asset_class("Some New Class") == "Some New Class"
+
+def test_asset_class_none_passes_through():
+    assert normalize_asset_class(None) is None
+
+def test_country_italian_translated_to_english():
+    assert normalize_country("Stati Uniti") == "United States"
+    assert normalize_country("Germania") == "Germany"
+    assert normalize_country("Regno unito") == "United Kingdom"
+
+def test_country_english_passes_through():
+    assert normalize_country("United States") == "United States"
+    assert normalize_country("Germany") == "Germany"
+
+def test_country_iso2_code_translated():
+    assert normalize_country("US") == "United States"
+    assert normalize_country("cn") == "China"
+    assert normalize_country("TW") == "Taiwan"
+
+def test_country_iso2_and_italian_merge_to_same_label():
+    assert normalize_country("US") == normalize_country("Stati Uniti") == normalize_country("United States")
+
+def test_country_placeholder_and_unknown():
+    assert normalize_country("-") == "Unknown"
+    assert normalize_country("Unknown") == "Unknown"
+
+def test_country_unrecognized_passes_through():
+    assert normalize_country("Neverland") == "Neverland"
+
+def test_country_none_passes_through():
+    assert normalize_country(None) is None

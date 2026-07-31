@@ -142,7 +142,10 @@ class PortfolioManager:
         return {
             "global_by_asset": group_sort(df, "asset_class"),
             "global_by_country": group_sort(df, "country"),
-            "equity_by_stock": equities.groupby(["ticker", "name"])["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
+            # Grouped by name only: "ticker" isn't comparable across providers (ISIN vs
+            # SEDOL vs local exchange ticker), so the same stock from two providers would
+            # otherwise show as two separate bars/stacked segments under one label.
+            "equity_by_stock": equities.groupby("name")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
             "equity_by_sector": equities.groupby("sector")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
             "equity_by_country": equities.groupby("country")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
             "bond_by_type": bonds.groupby("sector")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),

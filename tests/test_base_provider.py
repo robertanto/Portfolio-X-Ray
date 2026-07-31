@@ -89,6 +89,32 @@ def test_validate_output_normalizes_sector_by_asset_class(provider):
     assert validated_df.iloc[0]["sector"] == "Financials"
     assert validated_df.iloc[1]["sector"] == "Government"
 
+def test_validate_output_normalizes_asset_class_across_providers(provider):
+    """_validate_output wires asset_class through providers.taxonomy.normalize_asset_class"""
+    df = pd.DataFrame([
+        {"ticker": "A", "asset_class": "Azionario", "weight": 5.0},
+        {"ticker": "B", "asset_class": "Obbligazionario", "weight": 5.0},
+        {"ticker": "C", "asset_class": "Equity", "weight": 5.0},
+    ])
+
+    validated_df = provider._validate_output(df)
+
+    assert validated_df.iloc[0]["asset_class"] == "Equity"
+    assert validated_df.iloc[1]["asset_class"] == "Bond"
+    assert validated_df.iloc[2]["asset_class"] == "Equity"
+
+def test_validate_output_normalizes_country_across_providers(provider):
+    """_validate_output wires country through providers.taxonomy.normalize_country"""
+    df = pd.DataFrame([
+        {"ticker": "A", "country": "Stati Uniti", "weight": 5.0},
+        {"ticker": "B", "country": "US", "weight": 5.0},
+        {"ticker": "C", "country": "United States", "weight": 5.0},
+    ])
+
+    validated_df = provider._validate_output(df)
+
+    assert (validated_df["country"] == "United States").all()
+
 def test_fetch_holdings_uses_cache(provider, temp_cache_dir):
     """Test that fetch_holdings uses cached file if available"""
     url = "http://test.com/etf"

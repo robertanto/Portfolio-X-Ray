@@ -2,6 +2,7 @@ from typing import List
 from .base import ETFProvider
 from .ishares import ISharesProvider
 from .amundi import AmundiProvider
+from .vanguard import VanguardProvider
 
 class ProviderFactory:
     """
@@ -10,7 +11,8 @@ class ProviderFactory:
     # Register your classes here
     _providers: List[ETFProvider] = [
         ISharesProvider(),
-        AmundiProvider()
+        AmundiProvider(),
+        VanguardProvider()
     ]
 
     @classmethod

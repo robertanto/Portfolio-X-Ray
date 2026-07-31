@@ -1,16 +1,17 @@
 # Portfolio X-Ray 📊
 
-**Portfolio X-Ray** is a Python-based tool designed to analyze investment portfolios with a specific focus on looking through **ETFs** (currently **iShares** and **Amundi**). It scrapes/queries the underlying holdings for each ETF provider, aggregates them with your manual assets (Crypto, Cash, etc.), and provides a deep-dive interactive dashboard.
+**Portfolio X-Ray** is a Python-based tool designed to analyze investment portfolios with a specific focus on looking through **ETFs** (currently **iShares**, **Amundi**, and **Vanguard**). It scrapes/queries the underlying holdings for each ETF provider, aggregates them with your manual assets (Crypto, Cash, etc.), and provides a deep-dive interactive dashboard.
 
 <img src="./assets/global.png" style="max-width:600px; width:100%">
 
 ## ✨ Features
 
--   **Deep Look-Through**: Automatically downloads and parses the "Holdings" CSV files for iShares ETFs to analyze the actual underlying stocks and bonds.
+-   **Deep Look-Through**: Automatically downloads and parses the underlying holdings for iShares, Amundi, and Vanguard ETFs to analyze the actual underlying stocks and bonds.
 -   **Smart Aggregation**: breaks down your portfolio by:
     -   **Asset Class** (Equity, Bond, Crypto, etc.)
     -   **Geography** (Country exposure across all assets)
-    -   **Sector** (Technology, Financials, etc.)
+    -   **Sector** (Technology, Financials, etc.) and **Bond Type** (Government, Corporate, etc.) - normalized to a shared taxonomy so holdings from different providers merge correctly instead of fragmenting
+    -   **Bond Maturity** (Time-to-maturity distribution across your bond holdings)
     -   **Single Stock Exposure** (See your overlap in Apple, Microsoft, etc.)
 -   **Interactive Dashboard**: A "lovely" Streamlit interface to visualize data.
 -   **Live Sandbox**: Edit your portfolio composition directly in the dashboard to simulate changes without modifying your config file.
@@ -22,7 +23,7 @@
 
 -   **`dashboard.py`**: The frontend application (Streamlit). Handles the UI and interactive plotting.
 -   **`portfolio_manager.py`**: The core logic. Fetches holdings per provider, applies portfolio weights, and aggregates the data.
--   **`providers/`**: Plug-and-play ETF providers. Each provider (e.g. `ishares.py`, `amundi.py`) implements downloading and parsing for one ETF issuer; `factory.py` picks the right provider based on the URL. Add a new issuer by dropping in a new provider class and registering it in the factory.
+-   **`providers/`**: Plug-and-play ETF providers. Each provider (e.g. `ishares.py`, `amundi.py`, `vanguard.py`) implements downloading and parsing for one ETF issuer; `factory.py` picks the right provider based on the URL. Add a new issuer by dropping in a new provider class and registering it in the factory. `taxonomy.py` normalizes sector/asset-class/country labels across providers (each uses a different language and/or classification scheme) so holdings merge reliably instead of showing up as duplicate categories.
 -   **`portfolio.yaml`**: (Optional) Your initial portfolio configuration file.
 -   **`requirements.txt`**: Python dependencies.
 -   **`data/`**: Directory where raw and processed CSV/JSON files are stored.
@@ -66,7 +67,7 @@ python -m streamlit run dashboard.py
 
 ### In the Dashboard:
 
-1.  **Sidebar**: Toggle "Skip Download" to use cached data or force a fresh download from iShares.
+1.  **Sidebar**: Toggle "Skip Download" to use cached data or force a fresh download from the provider.
 2.  **Expandable Editor**: Click **"Edit Portfolio Composition"** to change weights or add new assets on the fly. Click **"🚀 Update Analysis"** to see the results immediately.
 
 <img src="./assets/portfolio_editing.png" style="max-width:600px; width:100%">
@@ -77,6 +78,7 @@ python -m streamlit run dashboard.py
 This tool relies on provider-specific website structures and internal APIs, which are not officially documented and may change without notice:
 -   **iShares**: relies on the HTML structure of the iShares Italy website (`ISharesProvider`) to locate the holdings CSV.
 -   **Amundi**: relies on an internal, undocumented ProductAPI endpoint (`AmundiProvider`) used by the Amundi ETF website's own composition export feature.
+-   **Vanguard**: relies on an internal, undocumented GraphQL endpoint (`VanguardProvider`) used by the Vanguard Italy website's own "Dati del portafoglio" section.
 
-If either provider changes their website or API, the corresponding scraper may need updating.
+If any provider changes their website or API, the corresponding scraper may need updating.
 This tool is for informational purposes only and does not constitute financial advice.

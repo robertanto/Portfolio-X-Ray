@@ -1,8 +1,23 @@
-- url: "https://www.amundietf.it/it/privati/products/equity/amundi-core-sp-500-swap-ucits-etf-acc/lu1135865084"
-  weight: 0.60
+# Test portfolio: all three providers (Vanguard, iShares, Amundi), equity + bond each,
+# plus manual assets - to visually sanity-check every provider/asset-class combo.
+
+- url: "https://www.it.vanguard/investitori-privati/prodotti/etf/azionario/E038/esg-emerging-markets-all-cap-ucits-etf-usd-accumulating"
+  weight: 0.15
+
+- url: "https://www.it.vanguard/investitori-privati/prodotti/etf/obbligazionario/E043/esg-eur-corporate-bond-ucits"
+  weight: 0.15
+
+- url: "https://www.blackrock.com/it/investitori-privati/products/253743/ishares-sp-500-b-ucits-etf-acc-fund"
+  weight: 0.15
 
 - url: "https://www.blackrock.com/it/investitori-privati/products/291770/ishares-core-global-aggregate-bond-ucits-etf"
-  weight: 0.30
+  weight: 0.15
+
+- url: "https://www.amundietf.it/it/privati/products/equity/amundi-core-sp-500-swap-ucits-etf-acc/lu1135865084"
+  weight: 0.15
+
+- url: "https://www.amundietf.it/it/privati/products/fixed-income/amundi-euro-government-tilted-green-bond-ucits-etf-acc/lu1681046261"
+  weight: 0.15
 
 - name: "Gold"
   asset_class: "Commodity"

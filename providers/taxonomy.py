@@ -106,3 +106,104 @@ def normalize_sector(raw_sector, asset_class) -> str:
         return EQUITY_SECTOR_TRANSLATION.get(key, raw_sector)
 
     return raw_sector
+
+
+# --- Asset class ---
+# "azionario" must stay an exact-match key here too: it's a substring of
+# "obbligazionario", the same trap that caused the equity-allocation bug elsewhere.
+ASSET_CLASS_TRANSLATION = {
+    "azionario": "Equity",
+    "equity": "Equity",
+    "obbligazionario": "Bond",
+    "bond": "Bond",
+    "liquidità e/o derivati": "Liquidità",
+    "liquidità": "Liquidità",
+    "liquidita": "Liquidità",
+    "contanti": "Liquidità",
+    "cash": "Liquidità",
+    "money market": "Liquidità",
+    "cash collateral and margins": "Liquidità",
+    "futures": "Other",
+    "commodity": "Commodity",
+    "crypto": "Crypto",
+    "unknown": "Unknown",
+}
+
+
+def normalize_asset_class(raw_asset_class) -> str:
+    """
+    Translate provider-raw asset class labels (Italian iShares CSV values, English
+    labels from Amundi/Vanguard provider mappings) into one shared vocabulary, so
+    the same real category doesn't show up twice (e.g. "Bond" and "Obbligazionario"
+    as separate pie slices) once holdings from multiple providers are combined.
+    """
+    if raw_asset_class is None:
+        return raw_asset_class
+    key = str(raw_asset_class).strip().lower()
+    return ASSET_CLASS_TRANSLATION.get(key, raw_asset_class)
+
+
+# --- Country ---
+# iShares: Italian names. Amundi: English names. Vanguard: Bloomberg ISO-3166-1 alpha-2
+# codes. Canonical form is English, matching Amundi's (already the cleanest source).
+COUNTRY_TRANSLATION = {
+    "stati uniti": "United States", "germania": "Germany", "francia": "France",
+    "regno unito": "United Kingdom", "giappone": "Japan", "sovranazionale": "Supranational",
+    "paesi bassi": "Netherlands", "italia": "Italy", "spagna": "Spain",
+    "svizzera": "Switzerland", "cina": "China", "svezia": "Sweden", "belgio": "Belgium",
+    "austria": "Austria", "corea": "South Korea", "finlandia": "Finland",
+    "norvegia": "Norway", "indonesia": "Indonesia", "danimarca": "Denmark",
+    "irlanda": "Ireland", "arabia saudita": "Saudi Arabia", "messico": "Mexico",
+    "emirati arabi uniti": "United Arab Emirates", "cile": "Chile",
+    "hong kong": "Hong Kong", "polonia": "Poland", "romania": "Romania",
+    "lussemburgo": "Luxembourg", "ungheria": "Hungary", "singapore": "Singapore",
+    "malesia": "Malaysia", "portogallo": "Portugal", "nuova zelanda": "New Zealand",
+    "repubblica ceca": "Czech Republic", "tailandia": "Thailand", "israele": "Israel",
+    "filippine": "Philippines", "peru": "Peru", "india": "India", "brasile": "Brazil",
+    "grecia": "Greece", "qatar": "Qatar", "slovacchia": "Slovakia", "bermuda": "Bermuda",
+    "panama": "Panama", "kuwait": "Kuwait", "sud africa": "South Africa",
+    "kazakhstan": "Kazakhstan", "bulgaria": "Bulgaria", "taiwan": "Taiwan",
+    "lituania": "Lithuania", "slovenia": "Slovenia", "croazia": "Croatia", "oman": "Oman",
+    "lettonia": "Latvia", "uruguay": "Uruguay", "cipro": "Cyprus", "estonia": "Estonia",
+    "paraguay": "Paraguay", "marocco": "Morocco", "colombia": "Colombia",
+    "macao": "Macau", "andorra": "Andorra", "unione europea": "Supranational",
+    "ecuador": "Ecuador", "azerbaijan": "Azerbaijan", "bahrein": "Bahrain",
+    "gabon": "Gabon", "mauritius": "Mauritius", "giordania": "Jordan",
+    "guernsey": "Guernsey", "jersey": "Jersey",
+    "trinidad e tobago": "Trinidad and Tobago", "unknown": "Unknown", "-": "Unknown",
+}
+
+ISO2_COUNTRY_MAP = {
+    "us": "United States", "cn": "China", "tw": "Taiwan", "in": "India", "hk": "Hong Kong",
+    "fr": "France", "nl": "Netherlands", "tr": "Turkey", "de": "Germany", "br": "Brazil",
+    "sa": "Saudi Arabia", "th": "Thailand", "gb": "United Kingdom", "my": "Malaysia",
+    "es": "Spain", "za": "South Africa", "id": "Indonesia", "lu": "Luxembourg",
+    "mx": "Mexico", "ie": "Ireland", "ae": "United Arab Emirates", "it": "Italy",
+    "se": "Sweden", "gr": "Greece", "ph": "Philippines", "kw": "Kuwait", "cl": "Chile",
+    "jp": "Japan", "au": "Australia", "be": "Belgium", "dk": "Denmark", "qa": "Qatar",
+    "is": "Iceland", "at": "Austria", "fi": "Finland", "ca": "Canada", "no": "Norway",
+    "ro": "Romania", "hu": "Hungary", "eg": "Egypt", "co": "Colombia", "pt": "Portugal",
+    "cz": "Czech Republic", "sg": "Singapore", "pl": "Poland", "je": "Jersey",
+    "li": "Liechtenstein", "nz": "New Zealand", "pk": "Pakistan", "bm": "Bermuda",
+    "xe": "Supranational", "ch": "Switzerland", "kr": "South Korea", "vn": "Vietnam",
+    "ru": "Russia", "ar": "Argentina", "ma": "Morocco",
+    "gg": "Guernsey", "mo": "Macau", "kz": "Kazakhstan", "hr": "Croatia", "si": "Slovenia",
+    "sk": "Slovakia", "lt": "Lithuania", "lv": "Latvia", "ee": "Estonia", "cy": "Cyprus",
+    "bg": "Bulgaria", "uy": "Uruguay", "pe": "Peru", "pa": "Panama", "om": "Oman",
+    "bh": "Bahrain", "jo": "Jordan", "ec": "Ecuador", "az": "Azerbaijan",
+}
+
+
+def normalize_country(raw_country) -> str:
+    """Translate provider-raw country labels (Italian names, English names, Bloomberg
+    ISO-2 codes) into one canonical English name so the same country doesn't show up
+    as multiple entries (e.g. "Stati Uniti" and "United States")."""
+    if raw_country is None:
+        return raw_country
+
+    key = str(raw_country).strip().lower()
+
+    if len(key) == 2 and key.isalpha() and key in ISO2_COUNTRY_MAP:
+        return ISO2_COUNTRY_MAP[key]
+
+    return COUNTRY_TRANSLATION.get(key, raw_country)
