@@ -33,3 +33,8 @@ backlog.md
 .idea/
 .DS_Store
 Thumbs.db
+
+--- Secrets ---
+
+.github_token
+.git-credentials
