@@ -1,29 +1,44 @@
-# Test portfolio: all four providers (Vanguard, iShares, Amundi, Xtrackers), equity + bond each,
-# plus manual assets - to visually sanity-check every provider/asset-class combo.
+# Test portfolio: all six providers (Vanguard, iShares, Amundi, Xtrackers, UBS, Invesco),
+# equity + bond each, plus manual assets - to visually sanity-check every provider/asset-class combo.
+# UBS and Invesco are fetched via a headless-Chromium (Playwright) provider since both sites
+# block plain HTTP requests at their edge (Akamai / Fastly bot-management) - expect those two
+# to take noticeably longer to fetch (a few seconds each) than the rest.
 
 - url: "https://www.it.vanguard/investitori-privati/prodotti/etf/azionario/E038/esg-emerging-markets-all-cap-ucits-etf-usd-accumulating"
-  weight: 0.1125
+  weight: 0.075
 
 - url: "https://www.it.vanguard/investitori-privati/prodotti/etf/obbligazionario/E043/esg-eur-corporate-bond-ucits"
-  weight: 0.1125
+  weight: 0.075
 
 - url: "https://www.blackrock.com/it/investitori-privati/products/253743/ishares-sp-500-b-ucits-etf-acc-fund"
-  weight: 0.1125
+  weight: 0.075
 
 - url: "https://www.blackrock.com/it/investitori-privati/products/291770/ishares-core-global-aggregate-bond-ucits-etf"
-  weight: 0.1125
+  weight: 0.075
 
 - url: "https://www.amundietf.it/it/privati/products/equity/amundi-core-sp-500-swap-ucits-etf-acc/lu1135865084"
-  weight: 0.1125
+  weight: 0.075
 
 - url: "https://www.amundietf.it/it/privati/products/fixed-income/amundi-euro-government-tilted-green-bond-ucits-etf-acc/lu1681046261"
-  weight: 0.1125
+  weight: 0.075
 
 - url: "https://etf.dws.com/en-lu/IE000Z9SJA06-s-p-500-ucits-etf-4c/"
-  weight: 0.1125
+  weight: 0.075
 
 - url: "https://etf.dws.com/en-lu/LU0478205379-eur-corporate-bond-ucits-etf-1c/"
-  weight: 0.1125
+  weight: 0.075
+
+- url: "https://www.ubs.com/it/it/assetmanagement/funds/etf/ie00bd34dk07-ubs-core-s-p-500-ucits-etf-pd001.html"
+  weight: 0.075
+
+- url: "https://www.ubs.com/it/it/assetmanagement/funds/etf/lu2194286006-ubs-etf-lu-j-p-morgan-emu-government-esg-liquid-bond-ucits-etf-eur-a-acc-pd001.html"
+  weight: 0.075
+
+- url: "https://www.invesco.com/us/financial-products/etfs/product-detail?audienceType=Investor&ticker=RSP"
+  weight: 0.075
+
+- url: "https://www.invesco.com/us/financial-products/etfs/product-detail?audienceType=Investor&ticker=BKLN"
+  weight: 0.075
 
 - name: "Gold"
   asset_class: "Commodity"

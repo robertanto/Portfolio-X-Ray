@@ -4,6 +4,8 @@ from .ishares import ISharesProvider
 from .amundi import AmundiProvider
 from .vanguard import VanguardProvider
 from .xtrackers import XtrackersProvider
+from .ubs import UBSProvider
+from .invesco import InvescoProvider
 
 class ProviderFactory:
     """
@@ -14,7 +16,9 @@ class ProviderFactory:
         ISharesProvider(),
         AmundiProvider(),
         VanguardProvider(),
-        XtrackersProvider()
+        XtrackersProvider(),
+        UBSProvider(),
+        InvescoProvider()
     ]
 
     @classmethod
