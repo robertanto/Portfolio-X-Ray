@@ -139,13 +139,26 @@ class PortfolioManager:
 
         # ... (Rest of the function remains the same) ...
 
+        # Grouped by name only: "ticker" isn't comparable across providers (ISIN vs
+        # SEDOL vs local exchange ticker), so the same stock from two providers would
+        # otherwise show as two separate bars/stacked segments under one label. Providers
+        # also disagree on casing ("APPLE INC" vs "Apple Inc"), so group on a
+        # case/whitespace-normalized key and keep one of the original spellings for display.
+        if not equities.empty:
+            equities["_name_key"] = equities["name"].str.strip().str.upper()
+            equity_by_stock = (
+                equities.groupby("_name_key")
+                .agg(name=("name", "first"), weight_norm=("weight_norm", "sum"))
+                .reset_index(drop=True)
+                .sort_values("weight_norm", ascending=False)
+            )
+        else:
+            equity_by_stock = pd.DataFrame(columns=["name", "weight_norm"])
+
         return {
             "global_by_asset": group_sort(df, "asset_class"),
             "global_by_country": group_sort(df, "country"),
-            # Grouped by name only: "ticker" isn't comparable across providers (ISIN vs
-            # SEDOL vs local exchange ticker), so the same stock from two providers would
-            # otherwise show as two separate bars/stacked segments under one label.
-            "equity_by_stock": equities.groupby("name")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
+            "equity_by_stock": equity_by_stock,
             "equity_by_sector": equities.groupby("sector")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
             "equity_by_country": equities.groupby("country")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
             "bond_by_type": bonds.groupby("sector")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),

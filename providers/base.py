@@ -41,9 +41,9 @@ class ETFProvider(ABC):
         Public method: Handles Caching + Downloading + Parsing.
         """
         # 1. Generate a safe filename from the URL (e.g., ishares_sp500.csv).
-        # Includes the query string, not just the path: some providers (e.g.
-        # Invesco) identify the fund via a query param, so path-only would
-        # collide every such fund onto the same cache file.
+        # Includes the query string, not just the path: a provider that identifies
+        # the fund via a query param would otherwise collide every such fund onto
+        # the same cache file.
         parsed = urllib.parse.urlparse(url)
         safe_name = re.sub(r"[^A-Za-z0-9]+", "_", (parsed.path.strip("/") + "_" + parsed.query))
         # If the name is too short (e.g. home page), use a hash or generic name
