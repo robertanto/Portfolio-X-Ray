@@ -9,6 +9,7 @@ from providers.factory import ProviderFactory
 from providers.ishares import ISharesProvider
 from providers.amundi import AmundiProvider
 from providers.vanguard import VanguardProvider
+from providers.xtrackers import XtrackersProvider
 
 def test_get_provider_ishares():
     url = "https://www.ishares.com/it/products/123"
@@ -29,6 +30,11 @@ def test_get_provider_vanguard():
     url = "https://www.it.vanguard/investitori-privati/prodotti/etf/azionario/E038/foo"
     provider = ProviderFactory.get_provider(url)
     assert isinstance(provider, VanguardProvider)
+
+def test_get_provider_xtrackers():
+    url = "https://etf.dws.com/en-lu/IE000Z9SJA06-s-p-500-ucits-etf-4c/"
+    provider = ProviderFactory.get_provider(url)
+    assert isinstance(provider, XtrackersProvider)
 
 def test_get_provider_unknown():
     url = "https://www.google.com"

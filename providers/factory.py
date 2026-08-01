@@ -3,6 +3,7 @@ from .base import ETFProvider
 from .ishares import ISharesProvider
 from .amundi import AmundiProvider
 from .vanguard import VanguardProvider
+from .xtrackers import XtrackersProvider
 
 class ProviderFactory:
     """
@@ -12,7 +13,8 @@ class ProviderFactory:
     _providers: List[ETFProvider] = [
         ISharesProvider(),
         AmundiProvider(),
-        VanguardProvider()
+        VanguardProvider(),
+        XtrackersProvider()
     ]
 
     @classmethod

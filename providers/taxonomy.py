@@ -85,6 +85,13 @@ BOND_TYPE_BUCKETS = {
     # equity Energy sector - same raw label, different meaning, resolved via asset_class.
     "energia": "Corporate",
     "energy": "Corporate",
+    # --- Xtrackers (English, Bloomberg-style industry classification) ---
+    "basic materials": "Corporate",
+    "communications": "Corporate",
+    "consumer, cyclical": "Corporate",
+    "consumer, non-cyclical": "Corporate",
+    "financial": "Corporate",
+    "industrial": "Corporate",
 }
 
 _BOND_ASSET_CLASS_HINTS = ("bond", "obbligazionario")

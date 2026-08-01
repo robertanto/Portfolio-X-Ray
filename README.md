@@ -1,12 +1,12 @@
 # Portfolio X-Ray 📊
 
-**Portfolio X-Ray** is a Python-based tool designed to analyze investment portfolios with a specific focus on looking through **ETFs** (currently **iShares**, **Amundi**, and **Vanguard**). It scrapes/queries the underlying holdings for each ETF provider, aggregates them with your manual assets (Crypto, Cash, etc.), and provides a deep-dive interactive dashboard.
+**Portfolio X-Ray** is a Python-based tool designed to analyze investment portfolios with a specific focus on looking through **ETFs** (currently **iShares**, **Amundi**, **Vanguard**, and **Xtrackers**). It scrapes/queries the underlying holdings for each ETF provider, aggregates them with your manual assets (Crypto, Cash, etc.), and provides a deep-dive interactive dashboard.
 
 <img src="./assets/global.png" style="max-width:600px; width:100%">
 
 ## ✨ Features
 
--   **Deep Look-Through**: Automatically downloads and parses the underlying holdings for iShares, Amundi, and Vanguard ETFs to analyze the actual underlying stocks and bonds.
+-   **Deep Look-Through**: Automatically downloads and parses the underlying holdings for iShares, Amundi, Vanguard, and Xtrackers ETFs to analyze the actual underlying stocks and bonds.
 -   **Smart Aggregation**: breaks down your portfolio by:
     -   **Asset Class** (Equity, Bond, Crypto, etc.)
     -   **Geography** (Country exposure across all assets)
@@ -23,7 +23,7 @@
 
 -   **`dashboard.py`**: The frontend application (Streamlit). Handles the UI and interactive plotting.
 -   **`portfolio_manager.py`**: The core logic. Fetches holdings per provider, applies portfolio weights, and aggregates the data.
--   **`providers/`**: Plug-and-play ETF providers. Each provider (e.g. `ishares.py`, `amundi.py`, `vanguard.py`) implements downloading and parsing for one ETF issuer; `factory.py` picks the right provider based on the URL. Add a new issuer by dropping in a new provider class and registering it in the factory. `taxonomy.py` normalizes sector/asset-class/country labels across providers (each uses a different language and/or classification scheme) so holdings merge reliably instead of showing up as duplicate categories.
+-   **`providers/`**: Plug-and-play ETF providers. Each provider (e.g. `ishares.py`, `amundi.py`, `vanguard.py`, `xtrackers.py`) implements downloading and parsing for one ETF issuer; `factory.py` picks the right provider based on the URL. Add a new issuer by dropping in a new provider class and registering it in the factory. `taxonomy.py` normalizes sector/asset-class/country labels across providers (each uses a different language and/or classification scheme) so holdings merge reliably instead of showing up as duplicate categories.
 -   **`portfolio.yaml`**: (Optional) Your initial portfolio configuration file.
 -   **`requirements.txt`**: Python dependencies.
 -   **`data/`**: Directory where raw and processed CSV/JSON files are stored.
@@ -79,6 +79,7 @@ This tool relies on provider-specific website structures and internal APIs, whic
 -   **iShares**: relies on the HTML structure of the iShares Italy website (`ISharesProvider`) to locate the holdings CSV.
 -   **Amundi**: relies on an internal, undocumented ProductAPI endpoint (`AmundiProvider`) used by the Amundi ETF website's own composition export feature.
 -   **Vanguard**: relies on an internal, undocumented GraphQL endpoint (`VanguardProvider`) used by the Vanguard Italy website's own "Dati del portafoglio" section.
+-   **Xtrackers**: relies on an undocumented, unauthenticated static XLSX export endpoint (`XtrackersProvider`, `etf.dws.com/etfdata/export/...`) whose column layout may change without notice. Note that this export has no per-holding bond maturity date, so Xtrackers bond funds won't contribute to the Bond Maturity breakdown.
 
 If any provider changes their website or API, the corresponding scraper may need updating.
 This tool is for informational purposes only and does not constitute financial advice.
