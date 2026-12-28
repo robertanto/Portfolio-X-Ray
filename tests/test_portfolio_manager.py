@@ -221,7 +221,7 @@ def test_identical_names_merge_even_if_providers_disagree_on_country():
 @pytest.mark.parametrize("url, label", [
     ("https://www.blackrock.com/it/products/253743/ishares-sp-500-b-ucits-etf-acc-fund", "iShares S&P 500 B"),
     ("https://www.amundietf.it/it/equity/amundi-core-sp-500-swap-ucits-etf-acc/lu1135865084", "Amundi Core S&P 500 Swap"),
-    ("https://etf.dws.com/en-lu/IE000Z9SJA06-s-p-500-ucits-etf-4c/", "S&P 500"),
+    ("https://etf.dws.com/en-lu/IE000Z9SJA06-s-p-500-ucits-etf-4c/", "Xtrackers S&P 500"),
 ])
 def test_fund_labels_are_readable(url, label):
     assert _fund_label(url) == label

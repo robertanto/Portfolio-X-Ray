@@ -136,7 +136,9 @@ def _fund_label(url: str) -> str:
     slug = _fund_slug(url)
     slug = re.sub(r"^[A-Za-z]{2}[A-Za-z0-9]{9}\d-", "", slug)           # Xtrackers' ISIN prefix
     slug = re.sub(r"-ucits.*$", "", slug.lower()).replace("s-p-", "sp-")
-    return " ".join(_LABEL_WORDS.get(w, w.capitalize()) for w in slug.split("-") if w) or url
+    name = " ".join(_LABEL_WORDS.get(w, w.capitalize()) for w in slug.split("-") if w) or url
+    # The other providers put their name in the page address; Xtrackers' site doesn't
+    return f"Xtrackers {name}" if "etf.dws.com" in url.lower() and "xtrackers" not in slug else name
 
 
 def _fund_slug(url: str) -> str:

@@ -57,22 +57,31 @@ export function buildFlows(analysis: Analysis, analysed: Position[], positions: 
   return { targets, links, sizes }
 }
 
-/** Centres for labels of a given size: as close as possible to where they belong, without overlapping. */
+export type Snapshot = { analysis: Analysis; positions: Position[] }
+
+/** The size of every exposure in a portfolio, by label, measured the same way as the picture. */
+export function exposures({ analysis, positions }: Snapshot, view: View): Record<string, number> {
+  const { targets, sizes } = buildFlows(analysis, positions, positions, analysis.labels, view, Infinity)
+  return Object.fromEntries(targets.map((t, i) => [t.label, sizes[i]]))
+}
+
+/**
+ * Centres for labels of a given size: the least total movement (squared) from where they belong
+ * that keeps them in order and apart. Labels that would collide are pooled around their average.
+ */
 export function spread(centres: number[], sizes: number[], length: number): number[] {
-  const room = (i: number) => (sizes[i] + sizes[i + 1]) / 2
-  const last = centres.length - 1
-  const forward = (from: number[]) => {
-    const at = [...from]
-    for (let i = 0; i <= last; i++) at[i] = Math.max(at[i], i ? at[i - 1] + room(i - 1) : sizes[0] / 2)
-    return at
-  }
-  const backward = (from: number[]) => {
-    const at = [...from]
-    for (let i = last; i >= 0; i--) at[i] = Math.min(at[i], i < last ? at[i + 1] - room(i) : length - sizes[i] / 2)
-    return at
-  }
-  // One pushes everything right, the other left; halfway keeps a crowd centred on its place
-  const right = backward(forward(centres))
-  const left = forward(backward(centres))
-  return centres.map((_, i) => (right[i] + left[i]) / 2)
+  const offsets = sizes.map((size, i) => sizes.slice(0, i).reduce((a, b) => a + b, 0) + size / 2)
+  const pools: { sum: number; count: number }[] = []
+  centres.forEach((centre, i) => {
+    pools.push({ sum: centre - offsets[i], count: 1 })
+    while (pools.length > 1) {
+      const [above, below] = pools.slice(-2)
+      if (above.sum / above.count <= below.sum / below.count) break
+      pools.splice(-2, 2, { sum: above.sum + below.sum, count: above.count + below.count })
+    }
+  })
+  const most = Math.max(length - sizes.reduce((a, b) => a + b, 0), 0)
+  return pools
+    .flatMap(({ sum, count }) => Array<number>(count).fill(Math.min(Math.max(sum / count, 0), most)))
+    .map((start, i) => start + offsets[i])
 }

@@ -24,7 +24,7 @@ export function Bars({ title, note, entries, colors, comparedWith, top = 10, emp
 
   return (
     <section className="bars">
-      <h3>{title}</h3>
+      {title && <h3>{title}</h3>}
       {note && <p className="note">{note}</p>}
       {entries.length === 0 && <p className="empty">{empty}</p>}
       <ul data-compare={comparedWith !== null}>

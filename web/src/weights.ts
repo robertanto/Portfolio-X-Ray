@@ -17,12 +17,24 @@ function fit(positions: Position[], indexes: number[], target: number): Position
 
 export const scaleTo100 = (positions: Position[]) => fit(positions, positions.map((_, i) => i), 100)
 
-/** Set one weight; with `balance`, the others grow or shrink so the total stays at 100%. */
-export function setWeight(positions: Position[], index: number, value: number, balance: boolean): Position[] {
+/** Where a changed weight comes from or goes to: all the others, nowhere, or one other position */
+export type Balance = 'all' | 'none' | number
+
+/** Set one weight, balancing it against the others so the total stays the same (unless 'none'). */
+export function setWeight(positions: Position[], index: number, value: number, balance: Balance): Position[] {
+  if (typeof balance === 'number') {
+    const both = toPercent(positions[index].weight + positions[balance].weight)
+    const mine = Math.min(Math.max(value, 0), both)
+    return positions.map((p, i) => (i === index ? { ...p, weight: toWeight(mine) } : i === balance ? { ...p, weight: toWeight(both - mine) } : p))
+  }
   const next = positions.map((p, i) => (i === index ? { ...p, weight: toWeight(value) } : p))
-  if (!balance || value > 100) return next
+  if (balance === 'none' || value > 100) return next
   return fit(next, next.map((_, i) => i).filter((i) => i !== index), 100 - value)
 }
+
+/** Take a position out, handing its weight over in the same way. */
+export const removeAt = (positions: Position[], index: number, balance: Balance) =>
+  (balance === 'none' ? positions : setWeight(positions, index, 0, balance)).filter((_, i) => i !== index)
 
 /** Move weight across the line between a position and the next one. */
 export function moveBetween(positions: Position[], index: number, weight: number): Position[] {

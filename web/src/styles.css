@@ -78,44 +78,56 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .switch button:hover:not([aria-pressed='true']) { color: var(--ink); }
 .switch button[aria-pressed='true'] { background: var(--ink); color: var(--bg); font-weight: 600; }
 
-.plot { position: relative; grid-column: 1 / -1; margin-top: 6px; }
+.effect { display: flex; flex-wrap: wrap; gap: 2px 20px; font-variant-numeric: tabular-nums; }
+.effect b { color: var(--ink); }
+.plot { position: relative; grid-column: 1 / -1; margin-top: 10px; }
 .plot svg { display: block; }
+.plot[data-dragging='true'] { user-select: none; cursor: ns-resize; }
 .ribbon { transition: d 0.3s ease-out, opacity 0.15s; }
 .plot[data-dragging='true'] .ribbon { transition: none; }
 .end { fill: var(--glow); }
 .leader { stroke: var(--control); fill: none; }
-.segment { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: 3px; box-shadow: inset 0 14px 14px -12px rgb(255 255 255 / 0.55), inset 0 -10px 12px -10px rgb(0 0 0 / 0.45); }
+.segment { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: 3px; box-shadow: inset 16px 0 16px -13px rgb(255 255 255 / 0.55), inset -12px 0 12px -11px rgb(0 0 0 / 0.45); }
 .segment:hover:not(:disabled) { filter: brightness(1.12); }
-.plot[data-tall='true'] .segment { box-shadow: inset 12px 0 12px -10px rgb(255 255 255 / 0.5), inset -9px 0 10px -9px rgb(0 0 0 / 0.45); }
 .segment[data-selected='true'] { outline: 2px solid var(--glow); outline-offset: 2px; }
 .segment[data-dim='true'] { opacity: 0.35; }
 .unassigned { position: absolute; border: 1px dashed var(--control); border-radius: 3px; }
-.tag { position: absolute; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 0; border: 0; background: none; line-height: 1.15; text-align: center; font-size: 13.5px; transform: translateX(-50%); transition: opacity 0.15s; }
+.tag { position: absolute; display: flex; align-items: center; gap: 12px; min-height: 0; padding: 0; border: 0; background: none; line-height: 1.2; font-size: 15px; transform: translateY(-50%); transition: opacity 0.15s; }
 .tag:hover:not(:disabled) { background: none; }
-.tag.source { justify-content: flex-end; }
+.tag.source { justify-content: flex-end; text-align: right; }
 .tag.source:hover span, .tag[aria-expanded='true'] span { text-decoration: underline; text-underline-offset: 3px; }
-.tag.target { cursor: default; }
-.tag span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100%; color: var(--ink-2); }
-.tag b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.tag small { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tag.target { cursor: default; text-align: left; }
+.tag > span { color: var(--ink-2); overflow-wrap: anywhere; }
+.tag b { flex: none; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tag.target b { width: 3.3em; }
+.tag.source b { min-width: 2.7em; }
+.tag small { display: block; font-size: 13.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .tag[data-special='true'] b { font-weight: 500; color: var(--ink-2); }
 .tag[data-dim='true'] { opacity: 0.3; }
-.plot[data-tall='true'] .tag { transform: translateY(-50%); font-size: 13px; }
-.plot[data-tall='true'] .tag span { -webkit-line-clamp: 2; }
-.plot[data-tall='true'] .tag b { font-size: 15px; }
-.plot[data-tall='true'] .tag.source { align-items: flex-end; text-align: right; }
-.plot[data-tall='true'] .tag.target { align-items: flex-start; text-align: left; }
-.handle { position: absolute; width: 22px; transform: translateX(-50%); cursor: ew-resize; touch-action: none; }
-.handle::after { content: ''; position: absolute; inset: 0 9px; border-radius: 2px; background: var(--glow); box-shadow: 0 0 0 2px var(--bg); transition: inset 0.12s; }
-.handle:hover::after, .handle:active::after, .handle:focus-visible::after { inset: -4px 8px; }
-.plot[data-tall='true'] .handle { width: auto; height: 24px; transform: translateY(-50%); cursor: ns-resize; }
-.plot[data-tall='true'] .handle::after { inset: 10px 0; }
+.tag[data-moving='true'] span { color: var(--ink); }
+.plot[data-phone='true'] .tag { flex-direction: column; gap: 0; font-size: 13px; line-height: 1.15; }
+.plot[data-phone='true'] .tag b { order: -1; width: auto; min-width: 0; font-size: 15px; }
+.plot[data-phone='true'] .tag.source { align-items: flex-end; }
+.plot[data-phone='true'] .tag.target { align-items: flex-start; }
+.plot[data-phone='true'] .tag small { font-size: 13px; }
+
+.handle { position: absolute; display: grid; place-items: center; transform: translateY(-50%); cursor: ns-resize; touch-action: none; }
+.handle::before { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - 2px); height: 4px; border-radius: 2px; background: var(--glow); box-shadow: 0 0 0 2px var(--bg); }
+.handle > i { position: relative; display: grid; place-items: center; width: 30px; height: 20px; border-radius: 10px; background: var(--glow); color: #08151d; transition: transform 0.12s; }
+.handle:hover > i, .handle:active > i, .handle:focus-visible > i { transform: scale(1.25); }
+.handle[data-tight='true'] > i { display: none; }
+.handle:focus-visible { outline-offset: 4px; border-radius: 4px; }
+.bubble { position: absolute; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 9px 14px; border-radius: 6px; background: var(--glow); color: #08151d; transform: translateY(-50%); pointer-events: none; white-space: nowrap; font-weight: 550; box-shadow: 0 6px 24px rgb(0 0 0 / 0.5); }
+.bubble > span { display: flex; align-items: center; gap: 8px; }
+.bubble i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.bubble b { flex: none; margin-left: auto; padding-left: 10px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.bubble::before { content: ''; position: absolute; left: -7px; top: calc(50% - 7px); border: 7px solid transparent; border-left: 0; border-right-color: var(--glow); }
 .trace { grid-column: 1 / -1; min-height: 1.5em; color: var(--ink-2); }
 
 .actions { margin-top: 20px; }
 .opens { position: relative; }
 .off { display: flex; align-items: center; gap: 12px; margin-left: auto; padding-left: 14px; border-radius: 4px; background: var(--warn-bg); box-shadow: inset 0 0 0 1px var(--warn); }
-.card { width: min(340px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--control); border-radius: 8px; background: var(--plane); box-shadow: 0 18px 50px rgb(0 0 0 / 0.55); display: grid; gap: 16px; text-align: left; }
+.card { width: min(320px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--control); border-radius: 8px; background: var(--plane); box-shadow: 0 18px 50px rgb(0 0 0 / 0.55); display: grid; gap: 16px; text-align: left; }
 .card:focus { outline: none; }
 .card h3 { display: flex; align-items: baseline; gap: 10px; padding-right: 36px; line-height: 1.25; }
 .card h3 i { flex: none; width: 11px; height: 11px; border-radius: 2px; }
@@ -132,8 +144,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .stepper label:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
 .stepper input:not([type='checkbox']) { width: 3.1em; padding: 0 4px 0 0; border: 0; background: none; text-align: right; font-size: inherit; outline: none; font-variant-numeric: tabular-nums; }
 .stepper span { color: var(--ink-2); }
-.check { display: flex; align-items: center; gap: 10px; }
-.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.card .effect { display: grid; padding: 10px 14px; border-radius: 4px; background: var(--bg); color: var(--ink-2); }
 .card-foot { display: flex; align-items: center; justify-content: space-between; }
 .field { display: grid; gap: 5px; }
 .field > span { font-size: 14px; color: var(--ink-2); }
@@ -165,10 +176,8 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .world figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 14px; color: var(--ink-2); }
 .world figcaption p { flex: 1 1 320px; min-height: 1.5em; }
 .world figcaption b { color: var(--ink); }
-.scale { display: flex; align-items: center; gap: 2px; font-size: 14px; }
-.scale i { width: 22px; height: 10px; }
-.scale span:first-child { margin-right: 6px; }
-.scale span:last-child { margin-left: 6px; }
+.scale { display: flex; gap: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.scale i { display: block; width: 34px; height: 10px; margin-bottom: 3px; }
 
 .companies { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px 40px; margin-bottom: 44px; }
 .tiles { position: relative; }
@@ -182,6 +191,10 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .companies h4 { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 18px; }
 .companies .origin { font-size: 15px; line-height: 1.5; }
 .companies .origin p + p { margin-top: 6px; }
+
+details { margin-top: 28px; border-top: 1px solid var(--line); }
+summary { padding: 14px 0; cursor: pointer; font-weight: 600; }
+details > .bars { max-width: 640px; }
 
 .compare-key { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-bottom: 22px; color: var(--ink-2); }
 .compare-key span { display: flex; align-items: center; gap: 8px; }
@@ -234,8 +247,14 @@ th { font-weight: 600; text-align: left; }
   button, select, input:not([type='checkbox']) { min-height: 44px; }
   input:not([type='checkbox']), select { font-size: 16px; }
   .portfolio .switch button { min-height: 44px; padding-inline: 10px; }
-  .card-place { position: fixed; inset: auto 0 0; z-index: 20; }
-  .card-place .card { width: 100%; border-radius: 14px 14px 0 0; padding-bottom: 28px; }
+  .segment, .tag { min-height: 0 !important; }
+  /* Room for three changes, so the picture doesn't move under a finger when they appear */
+  .headline p { min-height: 4.6em; align-self: start; }
+  .lead-in { display: none; }
+  .bubble { padding: 7px 10px; font-size: 13.5px; line-height: 1.2; white-space: normal; }
+  .bubble b { font-size: 15px; }
+  .plot[data-phone='true'] .card-place { position: fixed; inset: auto 0 0; z-index: 20; }
+  .plot[data-phone='true'] .card-place .card { width: 100%; border-radius: 14px 14px 0 0; padding-bottom: 28px; }
   .card.drop { position: fixed; inset: auto 0 0; z-index: 20; width: 100%; border-radius: 14px 14px 0 0; padding-bottom: 28px; }
   .off { margin-left: 0; }
 }

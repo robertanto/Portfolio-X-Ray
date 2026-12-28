@@ -17,8 +17,13 @@ const SMALL: Record<string, [number, number]> = {
   'Hong Kong': [114.2, 22.3], Singapore: [103.8, 1.35], Macau: [113.5, 22.2], Bermuda: [-64.8, 32.3], Bahrain: [50.5, 26], Malta: [14.4, 35.9],
   Mauritius: [57.5, -20.2], 'Cayman Islands': [-81.2, 19.3], Jersey: [-2.1, 49.2], Guernsey: [-2.6, 49.5], Liechtenstein: [9.5, 47.1], Andorra: [1.5, 42.5],
 }
-/** One hue, faint to bright, on the film */
-const STEPS = ['#17394c', '#1f546f', '#2b7397', '#4394bd', '#74b6d8', '#acd7ed', '#ecf8ff']
+/**
+ * One hue, faint to bright, on the film. Each step is roughly double the last: with even steps,
+ * one country that outweighs the rest would leave them all black.
+ */
+const LIMITS = [0.0025, 0.005, 0.01, 0.02, 0.05, 0.15]
+const STEPS = ['#1c485f', '#25647f', '#2f80a6', '#4a9dc6', '#7cbddc', '#b3dcf0', '#f2fbff']
+const fill = (weight: number) => STEPS[LIMITS.filter((limit) => weight >= limit).length]
 const WIDTH = 960
 const HEIGHT = 440
 
@@ -32,9 +37,6 @@ const shapes = land.features.map((f) => ({ name: NAMES[f.properties.name] ?? f.p
 export function World({ entries, comparedWith }: { entries: Entry[]; comparedWith: string | null }) {
   const [over, setOver] = useState<string | null>(null)
   const byName = useMemo(() => new Map(entries.map((e) => [e.label, e])), [entries])
-  const largest = Math.max(...entries.map((e) => e.weight), 0.0001)
-  // By square root: one country often outweighs all others, which would leave them black
-  const fill = (weight: number) => STEPS[Math.min(Math.floor(Math.sqrt(weight / largest) * STEPS.length), STEPS.length - 1)]
   const props = (name: string) => {
     const weight = byName.get(name)?.weight ?? 0
     return {
@@ -67,7 +69,7 @@ export function World({ entries, comparedWith }: { entries: Entry[]; comparedWit
             </>
           ) : 'Point at a country for its share of your portfolio.'}
         </p>
-        <span className="scale"><span>0%</span>{STEPS.map((c) => <i key={c} style={{ background: c }} />)}<span>{percent(largest, 0)}</span></span>
+        <span className="scale" aria-hidden="true">{STEPS.map((c, i) => <span key={c}><i style={{ background: c }} />{i === 0 ? '0' : +(LIMITS[i - 1] * 100).toFixed(2)}{i === STEPS.length - 1 ? '%+' : ''}</span>)}</span>
       </figcaption>
     </figure>
   )

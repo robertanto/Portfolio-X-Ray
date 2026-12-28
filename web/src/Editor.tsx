@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Position } from './api'
 import { positionColor, type Colors } from './format'
-import { scaleTo100, setWeight, toPercent } from './weights'
+import { removeAt, setWeight, toPercent, type Balance } from './weights'
 
 const ASSET_CLASSES = [
   ['Liquidità', 'Cash'], ['Commodity', 'Commodity'], ['Crypto', 'Crypto'],
@@ -36,30 +36,28 @@ export function Card({ label, className = '', onClose, children }: { label: stri
   )
 }
 
-export function PositionCard({ positions, index, label, colors, onChange, onClose }: {
+export function PositionCard({ positions, labels, index, colors, effect, onChange, onClose }: {
   positions: Position[]
+  labels: string[]
   index: number
-  label: string
   colors: Colors
+  /** What the changes so far have done, shown here because the card may hide the picture */
+  effect: ReactNode
   onChange: (positions: Position[]) => void
   onClose: () => void
 }) {
-  const [balance, setBalance] = useState(true)
+  const [balance, setBalance] = useState<Balance>('all')
   const [draft, setDraft] = useState<string | null>(null)
   const position = positions[index]
+  const label = labels[index]
   const value = toPercent(position.weight)
-  const set = (next: number) => onChange(setWeight(positions, index, Math.min(Math.max(+next.toFixed(4), 0), 100), balance))
+  const most = typeof balance === 'number' ? +(value + toPercent(positions[balance].weight)).toFixed(4) : 100
+  const set = (next: number) => onChange(setWeight(positions, index, Math.min(Math.max(+next.toFixed(4), 0), most), balance))
   // Applied when done: typing "19" passes through "1", which would squash the others
   const commit = () => {
     const number = Number((draft ?? '').replace(',', '.'))
     if (draft?.trim() && Number.isFinite(number) && number !== value) set(number)
     setDraft(null)
-  }
-
-  const remove = () => {
-    const rest = positions.filter((_, i) => i !== index)
-    onChange(balance ? scaleTo100(rest) : rest)
-    onClose()
   }
 
   return (
@@ -73,19 +71,24 @@ export function PositionCard({ positions, index, label, colors, onChange, onClos
             onKeyDown={(e) => { if (e.key === 'Enter') commit() }} />
           <span>%</span>
         </label>
-        <button aria-label="One percent more" disabled={value >= 100} onClick={() => set(value + 1)}>+</button>
+        <button aria-label="One percent more" disabled={value >= most} onClick={() => set(value + 1)}>+</button>
       </div>
-      <label className="check">
-        <input id="balance" type="checkbox" checked={balance} onChange={(e) => setBalance(e.target.checked)} />
-        Adjust the others to keep 100%
+      <label className="field">
+        <span>Move the money from or to</span>
+        <select id="balance" value={String(balance)} onChange={(e) => setBalance(e.target.value === 'all' || e.target.value === 'none' ? e.target.value : Number(e.target.value))}>
+          <option value="all">All the others, in proportion</option>
+          {positions.map((_, i) => i !== index && <option key={i} value={i}>{labels[i]}</option>)}
+          <option value="none">Nowhere: leave the total off</option>
+        </select>
       </label>
+      {effect && <p className="effect">{effect}</p>}
       <label className="field">
         <span>{position.url ? 'Hedged to (only for currency-hedged ETFs)' : 'Currency'}</span>
         <input id="position-currency" value={position.currency ?? ''} maxLength={3} placeholder={position.url ? 'Not hedged' : 'EUR'}
           onChange={(e) => onChange(positions.map((p, i) => (i === index ? { ...p, currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, '') || undefined } : p)))} />
       </label>
       <div className="card-foot">
-        <button onClick={remove}>Remove</button>
+        <button onClick={() => { onChange(removeAt(positions, index, balance)); onClose() }}>Remove</button>
         {position.url && <a href={position.url} target="_blank" rel="noreferrer">Fund page</a>}
       </div>
     </Card>

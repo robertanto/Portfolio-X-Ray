@@ -99,8 +99,8 @@ python api.py
 
 Then open http://localhost:8000. Only your own computer can reach it: there are no accounts, so don't expose it to a network.
 
--   **Change the mix**: Drag a line between two holdings to move money from one to the other (or select the line and use the arrow keys). The picture follows as you drag.
--   **Edit a holding**: Select it to type an exact weight, set its currency hedge or remove it. The others adjust to keep 100% unless you turn that off. **Undo** takes back any change.
+-   **Change the mix**: Drag the grip between two holdings to move money from one to the other (or focus it and use the arrow keys). The picture follows as you drag, and shows what changed since you opened the portfolio.
+-   **Edit a holding**: Select it to type an exact weight, set its currency hedge or remove it. Choose where the money comes from or goes to: all the others, or any one of them. **Undo** takes back any change.
 -   **Keep a variant**: Your portfolio file is never changed. Use **Save as a scenario**.
 -   **Trace money**: Point at a holding or a country to follow it. Select a company or a bar to see which funds it comes from.
 -   **Compare with**: Your starting portfolio, a benchmark or a saved scenario. Any ETF can be a benchmark: save it alone as a scenario at 100%.

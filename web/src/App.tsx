@@ -4,6 +4,7 @@ import { Bars } from './Bars'
 import { Companies } from './Companies'
 import { AddCard, Card, PositionCard } from './Editor'
 import { assignColors, day, percent, type Colors } from './format'
+import type { Snapshot } from './flows'
 import { Holdings } from './Holdings'
 import { Overlap } from './Overlap'
 import { Portfolio } from './Portfolio'
@@ -12,7 +13,8 @@ import { World } from './World'
 
 /** What the portfolio is compared with; the name is shown, the positions are analysed. */
 type Comparison = { id: string; name: string; positions: Position[] }
-type Result = { analysis: Analysis; positions: Position[] }
+/** A step back also restores which portfolio changes are measured from. */
+type Step = { positions: Position[]; base: Position[] }
 
 const SECTIONS = [['world', 'World'], ['companies', 'Companies'], ['money', 'Assets and currencies'], ['bonds', 'Bonds'], ['funds', 'Funds'], ['holdings', 'All holdings']]
 const NO_EQUITY = 'There are no equities in this portfolio.'
@@ -23,10 +25,13 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function App() {
   const [start, setStart] = useState<Start | null>(null)
   const [positions, setPositions] = useState<Position[]>([])
-  const [past, setPast] = useState<Position[][]>([])
+  const [past, setPast] = useState<Step[]>([])
+  /** The portfolio as opened, and its analysis: what changes are measured from */
+  const [base, setBase] = useState<Position[]>([])
+  const [before, setBefore] = useState<Snapshot | null>(null)
   const [scenarios, setScenarios] = useState<string[]>([])
   const [comparison, setComparison] = useState<Comparison | null>(null)
-  const [result, setResult] = useState<Result | null>(null)
+  const [result, setResult] = useState<Snapshot | null>(null)
   const [names, setNames] = useState<Record<string, string>>({})
   const [colors, setColors] = useState<Colors>({})
   const [busy, setBusy] = useState(true)
@@ -42,6 +47,7 @@ export function App() {
       .then((s) => {
         setStart(s)
         setPositions(s.positions)
+        setBase(s.positions)
         setScenarios(s.scenarios)
       })
       .catch((e) => { setError(message(e)); setBusy(false) })
@@ -75,13 +81,26 @@ export function App() {
     [positions, names],
   )
 
+  useEffect(() => {
+    if (!result) return
+    if (result.positions === base) return setBefore(result)
+    if (before?.positions === base) return
+    // Opened, then changed or refreshed before it was analysed
+    const controller = new AbortController()
+    analyze({ positions: base, reference: null }, controller.signal)
+      .then((analysis) => setBefore({ analysis, positions: base }))
+      .catch(() => {}) // only the "was" figures are missing; the main request reports errors
+    return () => controller.abort()
+  }, [result, base, before])
+
   const change = (next: Position[], step = true) => {
-    if (step) setPast((old) => [...old.slice(-49), positions])
+    if (step) setPast((old) => [...old.slice(-49), { positions, base }])
     setPositions(next)
   }
   const undo = () => {
     setSelected(null)
-    setPositions(past[past.length - 1])
+    setPositions(past[past.length - 1].positions)
+    setBase(past[past.length - 1].base)
     setPast(past.slice(0, -1))
   }
 
@@ -102,6 +121,7 @@ export function App() {
       const next = id === 'start' ? start!.positions : await getScenario(id.slice(2))
       setSelected(null)
       change(next)
+      setBase(next)
     } catch (e) {
       setError(message(e))
     }
@@ -137,7 +157,7 @@ export function App() {
               </select>
             </label>
             <button disabled={busy || !start} title="Download the latest holdings from the fund providers"
-              onClick={() => { refresh.current = true; retry() }}>
+              onClick={() => { refresh.current = true; setBefore(null); retry() }}>
               {busy && refresh.current ? 'Refreshing…' : 'Refresh data'}
             </button>
             <ThemeButton />
@@ -162,11 +182,11 @@ export function App() {
           {start && result && analysis && (
             <>
               <Portfolio analysis={analysis} analysed={result.positions} positions={positions} labels={labels} colors={colors}
-                comparedWith={comparison?.name ?? null} selected={selected} onSelect={setSelected} onChange={change}>
-                {selected !== null && positions[selected] && (
-                  <PositionCard key={selected} positions={positions} index={selected} label={labels[selected]} colors={colors} onChange={change} onClose={() => setSelected(null)} />
-                )}
-              </Portfolio>
+                before={before?.positions === base && positions !== base ? before : null}
+                comparedWith={comparison?.name ?? null} selected={selected} onSelect={setSelected} onChange={change}
+                card={(effect) => selected !== null && (
+                  <PositionCard key={selected} positions={positions} labels={labels} index={selected} colors={colors} effect={effect} onChange={change} onClose={() => setSelected(null)} />
+                )} />
               <div className="actions">
                 <div className="opens">
                   <button data-opens-card className="primary" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? null : 'add')}>Add a holding</button>
@@ -243,11 +263,14 @@ function Details({ analysis, busy, positions, colors, comparedWith }: {
         {b.stock.length > 0 && (
           <>
             {key}
-            <div className="columns">
+            <div className="columns two">
               <Bars title="Largest holdings" entries={b.stock} companies empty={NO_EQUITY} {...shared} />
               <Bars title="Sectors" entries={b.equity_sector} top={12} empty={NO_EQUITY} {...shared} />
-              <Bars title="Countries" entries={b.equity_country} empty={NO_EQUITY} {...shared} />
             </div>
+            <details>
+              <summary>Countries, counting only your equities</summary>
+              <Bars title="" entries={b.equity_country} empty={NO_EQUITY} {...shared} />
+            </details>
           </>
         )}
       </section>
@@ -267,11 +290,14 @@ function Details({ analysis, busy, positions, colors, comparedWith }: {
         {b.bond_type.length > 0 && (
           <>
             {key}
-            <div className="columns">
+            <div className="columns two">
               <Bars title="Types" note="“Unknown”: the provider doesn’t say." entries={b.bond_type} empty={NO_BONDS} {...shared} />
               <Bars title="Maturities" note="“N/A”: the provider doesn’t say." entries={b.bond_maturity} empty={NO_BONDS} {...shared} />
-              <Bars title="Countries" entries={b.bond_country} empty={NO_BONDS} {...shared} />
             </div>
+            <details>
+              <summary>Countries, counting only your bonds</summary>
+              <Bars title="" entries={b.bond_country} empty={NO_BONDS} {...shared} />
+            </details>
           </>
         )}
       </section>
