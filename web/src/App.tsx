@@ -7,9 +7,11 @@ import { Expected, useAssumptions } from './Expected'
 import { assignColors, day, percent, type Colors } from './format'
 import type { Snapshot } from './flows'
 import { Holdings } from './Holdings'
+import { KeyFigures } from './KeyFigures'
 import { keyOf, type Assumptions } from './numbers'
 import { Overlap } from './Overlap'
 import { Portfolio } from './Portfolio'
+import { Risk } from './Risk'
 import { Value, type NumbersProps, type Rival } from './Value'
 import { scaleTo100, toWeight, totalOf } from './weights'
 import { World } from './World'
@@ -19,7 +21,7 @@ type Comparison = { id: string; name: string; positions: Position[] }
 /** A step back also restores which portfolio changes are measured from. */
 type Step = { positions: Position[]; base: Position[] }
 
-const SECTIONS = [['world', 'World'], ['companies', 'Companies'], ['money', 'Assets and currencies'], ['bonds', 'Bonds'], ['value', 'Value and costs'], ['expected', 'Expected return'], ['funds', 'Funds'], ['holdings', 'All holdings']]
+const SECTIONS = [['world', 'World'], ['companies', 'Companies'], ['money', 'Assets and currencies'], ['bonds', 'Bonds'], ['value', 'Value and costs'], ['expected', 'Expected return'], ['risk', 'Risk'], ['funds', 'Funds'], ['holdings', 'All holdings']]
 const NO_EQUITY = 'There are no equities in this portfolio.'
 const NO_BONDS = 'There are no bonds in this portfolio.'
 
@@ -219,6 +221,7 @@ export function App() {
                 card={(effect) => selected !== null && (
                   <PositionCard key={selected} positions={positions} labels={labels} index={selected} colors={colors} effect={effect} onChange={change} onClose={() => setSelected(null)} />
                 )} />
+              {numbers && positions.length > 0 && <KeyFigures {...numbers} assumptions={assumptions} />}
               <div className="actions">
                 <div className="opens">
                   <button data-opens-card className="primary" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? null : 'add')}>Add a holding</button>
@@ -349,6 +352,11 @@ function Details({ analysis, busy, positions, colors, comparedWith, numbers, wai
       <section id="expected" className="band">
         <h2>What you might earn</h2>
         {numbers ? <Expected {...numbers} assumptions={assumptions} onAssume={onAssume} /> : missing}
+      </section>
+
+      <section id="risk" className="band tint">
+        <h2>How bumpy it has been</h2>
+        {numbers ? <Risk {...numbers} assumptions={assumptions} /> : missing}
       </section>
 
       <section id="funds" className="band">

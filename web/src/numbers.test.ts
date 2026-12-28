@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Asset, Market, Position } from './api.ts'
-import { DEFAULTS, estimate, expected, fundamentals, keyOf } from './numbers.ts'
+import { byYear, commonWindow, correlations, DEFAULTS, estimate, expected, fundamentals, keyOf, risk } from './numbers.ts'
 
 const near = (a: number | null, b: number, within = 1e-9) => assert.ok(a !== null && Math.abs(a - b) < within, `${a} is not ${b}`)
 
@@ -28,6 +28,7 @@ const market: Market = {
   },
 }
 const hold = (weights: Record<string, number>): Position[] => Object.entries(weights).map(([url, weight]) => ({ url, weight }))
+const all = { start: 0, end: 48 }
 
 test('keys match the server', () => {
   assert.equal(keyOf({ weight: 1, url: 'http/a', currency: 'EUR' }), 'http/a')
@@ -71,4 +72,46 @@ test('no estimate without what it is based on', () => {
   assert.equal(estimate('Cash|Liquidità|EUR', bare, DEFAULTS), null)
   assert.equal(estimate('http/cheap', bare, DEFAULTS), null)
   assert.equal(expected(hold({ 'http/cheap': 1 }), bare, DEFAULTS), null)
+})
+
+test('return, volatility, worst fall and Sharpe ratio', () => {
+  const r = risk(hold({ 'http/world': 1 }), market, all)!
+  near(r.yearly, (1.03 * 0.99) ** 6 - 1)
+  near(r.volatility, 0.02 * Math.sqrt(48 / 47) * Math.sqrt(12))
+  near(r.worst, -0.01)
+  near(r.sharpe, ((0.01 - 0.002) / (0.02 * Math.sqrt(48 / 47))) * Math.sqrt(12))
+  assert.ok(r.margin! > 0.9 && r.margin! < 1.1) // about 1.96 / sqrt(4 years)
+  assert.equal(r.growth.length, 49)
+})
+
+test('opposites cancel out, and shares of risk add up to 1', () => {
+  const r = risk(hold({ 'http/world': 0.5, 'http/cheap': 0.5 }), market, all)!
+  near(r.volatility, 0)
+  const s = risk(hold({ 'http/world': 0.7, 'http/cheap': 0.1, 'http/bonds': 0.2 }), market, all)!
+  near(s.parts.reduce((a, p) => a + p.risk, 0), 1)
+  assert.ok(s.parts[1].risk < 0) // it softened the rest
+  near(correlations(['http/world', 'http/cheap'], market, all)[0][1], -1)
+  assert.equal(correlations(['http/world', 'http/bonds'], market, all)[0][1], null)
+})
+
+test('weights need not add up to 1', () => {
+  const [half, full] = [0.25, 0.5].map((w) => risk(hold({ 'http/world': w, 'http/bonds': w }), market, all)!)
+  near(half.volatility, full.volatility)
+})
+
+test('young positions are left out and named; others shorten the window', () => {
+  const mine = hold({ 'http/world': 0.4, 'http/late': 0.4, 'http/young': 0.2 })
+  const window = commonWindow([mine], market)!
+  assert.deepEqual(window, { start: 10, end: 47 })
+  const r = risk(mine, market, window)!
+  assert.deepEqual(r.missing, ['http/young'])
+  near(r.parts[0].weight, 0.5)
+  assert.equal(commonWindow([hold({ 'http/young': 1 })], market), null)
+  assert.equal(commonWindow([[]], market), null)
+})
+
+test('years are compounded and say how many months they cover', () => {
+  const years = byYear(updown.slice(10), months, { start: 10, end: 48 })
+  assert.deepEqual(years.map((y) => [y.year, y.months]), [['2023', 2], ['2024', 12], ['2025', 12], ['2026', 12]])
+  near(years[1].value, (1.03 * 0.99) ** 6 - 1)
 })
