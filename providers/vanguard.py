@@ -38,12 +38,15 @@ class VanguardProvider(ETFProvider):
     pagination (results are capped at 1500 holdings per page via lastItemKey).
     Requests need an "X-Consumer-ID: it0" header - a static value baked into
     Vanguard's own frontend bundle, not a per-user credential.
+
+    As of December 2026 the site moved to global.vanguard.com and its firewall refuses
+    this client, so downloads fail. Files cached earlier can still be read.
     """
     HEADERS = {
         "User-Agent": "Mozilla/5.0 (compatible; PortfolioBot/1.0)",
         "X-Consumer-ID": "it0",
     }
-    API_URL = "https://www.it.vanguard/gpx/graphql"
+    API_URL = "https://global.vanguard.com/gpx/graphql"
 
     def can_handle(self, url: str) -> bool:
         return "vanguard" in url
@@ -65,6 +68,8 @@ class VanguardProvider(ETFProvider):
                 "variables": {"portIds": [port_id], "lastItemKey": last_item_key}
             }
             r = requests.post(self.API_URL, json=body, headers=self.HEADERS)
+            if r.status_code == 403:
+                raise RuntimeError("Vanguard's website currently refuses automated downloads (403)")
             r.raise_for_status()
             data = r.json()
             if data.get("errors"):

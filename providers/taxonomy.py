@@ -113,6 +113,9 @@ def normalize_sector(raw_sector, asset_class) -> str:
     asset_class_lower = str(asset_class).lower()
 
     if any(hint in asset_class_lower for hint in _BOND_ASSET_CLASS_HINTS):
+        # "Other" is a real type we don't bucket; "Unknown" is the provider not saying
+        if key in ("", "-", "nan", "unknown"):
+            return "Unknown"
         return BOND_TYPE_BUCKETS.get(key, "Other")
 
     if any(hint in asset_class_lower for hint in _EQUITY_ASSET_CLASS_HINTS):

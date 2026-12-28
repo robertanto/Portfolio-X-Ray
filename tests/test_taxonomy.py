@@ -117,3 +117,8 @@ def test_newer_ishares_bond_labels_are_bucketed():
 ])
 def test_normalize_currency(raw, expected):
     assert normalize_currency(raw) == expected
+
+@pytest.mark.parametrize("raw", ["unknown", "Unknown", "-", ""])
+def test_missing_bond_type_is_unknown_not_other(raw):
+    """Xtrackers leaves the industry of most bonds as "unknown". """
+    assert normalize_sector(raw, "Bond") == "Unknown"

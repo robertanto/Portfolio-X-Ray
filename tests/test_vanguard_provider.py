@@ -114,3 +114,10 @@ def test_parse_raw_equity_has_no_maturity(provider):
     }]
     df = provider._parse_raw(json.dumps(items).encode("utf-8"))
     assert pd.isna(df.iloc[0]["years_to_maturity"])
+
+
+def test_refused_download_is_explained():
+    with patch("providers.vanguard.requests.post") as post:
+        post.return_value.status_code = 403
+        with pytest.raises(RuntimeError, match="refuses automated downloads"):
+            VanguardProvider()._download_raw("https://www.it.vanguard/etf/azionario/E038/some-fund")
