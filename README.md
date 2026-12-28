@@ -19,6 +19,7 @@
 -   **Live Sandbox**: Edit your portfolio composition directly in the dashboard to simulate changes without modifying your config file. Save variants as named scenarios (stored in `data/scenarios`).
 -   **Before / After**: Compare what you're trying with `portfolio.yaml` or any saved scenario, by asset class, country, currency, sector or stock.
 -   **Visible Data Problems**: The dashboard warns when a fund fails to load or refresh, its data is over 30 days old, or its holdings don't add up to about 100%.
+-   **Benchmark**: See where your equities are over- or underweight against MSCI World, MSCI ACWI or any supported ETF, plus your active share.
 -   **Smart Caching**: Saves downloaded files locally to `data/raw` to avoid repeated downloads and speed up loading.
 
 <img src="./assets/equity.png" style="max-width:600px; width:100%">

@@ -97,3 +97,36 @@ def test_scenario_can_be_saved_and_loaded(app):
     next(b for b in app.button if "Load" in b.label).click().run()
     assert not app.exception
     assert app.session_state["portfolio_config"] == original
+
+
+def _benchmark_fetch(self, url, cache_dir, use_cache):
+    countries = {"United States": 0.7, "Japan": 0.3} if "251882" in url else {"United States": 0.5, "Japan": 0.5}
+    df = pd.DataFrame([{"ticker": c, "name": f"{c} stock", "sector": "Energy", "country": c, "currency": "USD",
+                        "asset_class": "Equity", "weight": w, "years_to_maturity": None} for c, w in countries.items()])
+    df.attrs["downloaded_at"] = datetime.now()
+    return df
+
+
+def test_benchmark_compares_equities_only(app):
+    # The fixture's 11% gold must not dilute the equity weights
+    with patch.object(ISharesProvider, "fetch_holdings", _benchmark_fetch):
+        app.run()
+        next(s for s in app.selectbox if s.label == "Benchmark").select_index(0).run()
+    assert not app.exception
+    assert next(m for m in app.metric if m.label == "Active share").value == "20%"
+    table = next(d.value for d in app.dataframe
+                 if "change" in d.value.columns and "country" in d.value.columns).set_index("country")
+    assert table.loc["United States"].tolist() == pytest.approx([70.0, 50.0, -20.0])
+
+
+def test_benchmark_that_cannot_load_shows_a_warning(app):
+    def fetch(self, url, **kwargs):
+        if "251882" in url:
+            raise RuntimeError("503")
+        return _benchmark_fetch(self, url, None, True)
+
+    with patch.object(ISharesProvider, "fetch_holdings", fetch):
+        app.run()
+        next(s for s in app.selectbox if s.label == "Benchmark").select_index(0).run()
+    assert not app.exception
+    assert any("Benchmark" in w.value and "503" in w.value for w in app.warning)

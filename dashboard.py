@@ -47,6 +47,13 @@ if 'portfolio_config' not in st.session_state:
             {"url": "https://www.blackrock.com/it/investitori-privati/products/251850/", "weight": 1.0}
         ]
 
+# Broad index ETFs to measure the equity part of the portfolio against
+BENCHMARKS = {
+    "MSCI World (developed markets)": "https://www.blackrock.com/it/investitori-privati/products/251882/ishares-msci-world-ucits-etf-acc-fund",
+    "MSCI ACWI (developed + emerging)": "https://www.blackrock.com/it/investitori-privati/products/251850/ishares-msci-acwi-ucits-etf",
+}
+CUSTOM_BENCHMARK = "Another ETF (paste its URL)"
+
 # --- Helper Functions ---
 
 def config_to_df(config_list):
@@ -206,10 +213,11 @@ with st.expander("📝 **Edit Portfolio Composition** (Live Sandbox)", expanded=
 
 # --- 2. Run Analysis ---
 # We use the config from session state (which might have just been updated)
+force_refresh = st.session_state.pop("force_refresh", False)
 views, issues, sources, error = run_analysis(
     st.session_state.portfolio_config,
     skip_download=skip_dl,
-    _force_refresh=st.session_state.pop("force_refresh", False),
+    _force_refresh=force_refresh,
 )
 
 for issue in issues:
@@ -273,7 +281,7 @@ else:
     st.divider()
 
     # --- Tabs ---
-    tab1, tab2, tab3, tab_funds, tab_compare, tab4 = st.tabs(["🌍 Overview", "📈 Equity Deep Dive", "🛡️ Bonds", "🔀 Funds", "⚖️ Before / After", "📄 Raw Data"])
+    tab1, tab2, tab3, tab_funds, tab_compare, tab_benchmark, tab4 = st.tabs(["🌍 Overview", "📈 Equity Deep Dive", "🛡️ Bonds", "🔀 Funds", "⚖️ Before / After", "🎯 Benchmark", "📄 Raw Data"])
 
     # TAB 1: OVERVIEW
     with tab1:
@@ -462,6 +470,39 @@ else:
                 st.error(as_text(f"Could not analyse {before_name}. {before_error or ''}"))
         else:
             st.info("Save a scenario first, so there is something to compare with.")
+
+    # TAB: BENCHMARK
+    with tab_benchmark:
+        st.subheader("How do your equities differ from the market?")
+        st.caption("Compares only the equity part of each side, scaled to 100%. Bonds, gold, crypto and cash are ignored.")
+        c1, c2 = st.columns(2)
+        benchmark = c1.selectbox("Benchmark", [*BENCHMARKS, CUSTOM_BENCHMARK], index=None, placeholder="Choose one")
+        dimensions = {"Country": "country", "Sector": "sector", "Currency": "currency", "Stock": "stock"}
+        dimension = dimensions[c2.selectbox("Compare equities by", list(dimensions))]
+        benchmark_url = BENCHMARKS.get(benchmark)
+        if benchmark == CUSTOM_BENCHMARK:
+            benchmark_url = st.text_input("Benchmark ETF URL").strip()
+
+        if equity_holdings.empty:
+            st.info("There are no equities in this portfolio to compare.")
+        elif benchmark_url:
+            # Downloaded on first use, then read from the cache like any other fund
+            benchmark_views, benchmark_issues, _, _ = run_analysis(
+                [{"url": benchmark_url, "weight": 1.0}], skip_download=skip_dl, _force_refresh=force_refresh)
+            for issue in benchmark_issues:
+                st.warning(as_text(f"Benchmark: {issue}"), icon="⚠️")
+            if benchmark_views:
+                market = benchmark_views["all_holdings"]
+                if is_equity_class(market["asset_class"]).any():
+                    by_stock = compare_exposure(market, all_holdings, "stock", equity_only=True)
+                    st.metric("Active share", f"{by_stock['change'].abs().sum() / 2:.0%}",
+                              help="How much of your equity differs from the benchmark, stock by stock. "
+                                   "0% = identical, 100% = nothing in common.")
+                    table = by_stock if dimension == "stock" else compare_exposure(
+                        market, all_holdings, dimension, equity_only=True)
+                    show_comparison(table, "Benchmark", "Your equities", "Difference")
+                else:
+                    st.info("That ETF holds no equities.")
 
     # TAB 4: RAW DATA
     with tab4:
