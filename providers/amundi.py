@@ -1,7 +1,7 @@
 import re
 import requests
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timezone
 from .base import ETFProvider
 
 _MONTH_ABBR = {
@@ -83,6 +83,29 @@ class AmundiProvider(ETFProvider):
         r = requests.post(self.API_URL, json=payload, headers=self.HEADERS)
         r.raise_for_status()
         return r.content
+
+    def _download_market(self, url: str) -> dict:
+        r = requests.post(self.API_URL, headers=self.HEADERS, timeout=60, json={
+            "productIds": [self._extract_isin(url)],
+            "characteristics": ["TER", "CURRENCY", "DISTRIBUTION_POLICY"],
+            "historics": [{"indicator": "officialNav", "startDate": "2000-01-01", "endDate": f"{datetime.now():%Y-%m-%d}"}],
+        })
+        r.raise_for_status()
+        return self._parse_market(r.json())
+
+    @staticmethod
+    def _parse_market(answer: dict) -> dict:
+        products = answer.get("products") or []
+        if not products:
+            raise RuntimeError("No product data returned by Amundi API")
+        facts = products[0].get("characteristics") or {}
+        history = (products[0].get("historics") or [{}])[0].get("historicalData") or []
+        return {
+            "currency": facts.get("CURRENCY") or "",
+            "ter": None if facts.get("TER") is None else round(facts["TER"] / 100, 8),
+            "distributing": str(facts.get("DISTRIBUTION_POLICY") or "").lower().startswith("distrib"),
+            "prices": [[f"{datetime.fromtimestamp(p['date'] / 1000, timezone.utc):%Y-%m-%d}", p["data"]] for p in history],
+        }
 
     def _parse_raw(self, raw_data: bytes) -> pd.DataFrame:
         import json

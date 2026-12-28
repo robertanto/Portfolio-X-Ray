@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from analysis import BREAKDOWNS, active_share, breakdown, fund_overlap
+from market import WORLD, Market
 from portfolio_manager import PortfolioManager, is_bond_class, is_equity_class
 from providers.factory import ProviderFactory
 from scenarios import list_scenarios, load_scenario, portfolio_file, save_scenario
@@ -26,7 +27,7 @@ WEB_DIR = Path(__file__).parent / "web" / "dist"
 MAX_STOCKS = 100
 
 BENCHMARKS = {
-    "MSCI World": "https://www.blackrock.com/it/investitori-privati/products/251882/ishares-msci-world-ucits-etf-acc-fund",
+    "MSCI World": WORLD,
     "MSCI ACWI": "https://www.blackrock.com/it/investitori-privati/products/251850/ishares-msci-acwi-ucits-etf",
 }
 
@@ -54,6 +55,11 @@ class AnalyzeRequest(BaseModel):
     refresh: bool = False
 
 
+class MarketRequest(BaseModel):
+    positions: List[Position] = Field(max_length=300)
+    refresh: bool = False
+
+
 class HoldingsRequest(BaseModel):
     positions: List[Position] = Field(max_length=100)
     search: str = ""
@@ -74,7 +80,9 @@ class Result(NamedTuple):
 
 
 _results: Dict[str, Result] = {}
+_profiles: Dict[str, Dict] = {}
 _lock = threading.Lock()
+_market_lock = threading.Lock()
 
 
 def _check_urls(config: List[Dict]):
@@ -103,6 +111,7 @@ def _run(positions: List[Position], refresh: bool = False) -> Result:
             manager.fetch_and_process(skip_download=not refresh)
             if len(_results) >= 30:  # every edited weight is a new entry
                 _results.pop(next(iter(_results)))
+            _profiles.update(manager.profiles)
             _results[key] = Result(manager.all_holdings(), manager.issues, manager.sources,
                                    manager.position_labels())
         return _results[key]
@@ -151,6 +160,20 @@ def analyze(request: AnalyzeRequest):
         "overlap": {"funds": list(overlap.columns), "matrix": overlap.values.tolist()},
         "holdings_count": len(holdings),
     }
+
+
+@app.post("/api/market")
+def market(request: MarketRequest):
+    """
+    Value, price history and costs of each position. Independent of the weights, so the
+    app can do the sums itself while a weight is being dragged.
+    """
+    _check_urls([p.to_config() for p in request.positions])
+    unknown = [p for p in request.positions if p.url and p.url not in _profiles]
+    if unknown:
+        _run(unknown)  # the holdings tell whether a fund is equities or bonds
+    with _market_lock:
+        return Market(use_cache=not request.refresh).describe([p.to_config() for p in request.positions], _profiles)
 
 
 @app.post("/api/holdings")

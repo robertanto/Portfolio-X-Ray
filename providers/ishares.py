@@ -1,4 +1,5 @@
 import logging
+import re
 import requests
 import urllib.parse
 import pandas as pd
@@ -70,6 +71,59 @@ class ISharesProvider(ETFProvider):
                 if search_text in text:
                     return urllib.parse.urljoin(page_url, href)
         raise RuntimeError(f"CSV link not found on page: {page_url}")
+
+    # The page marks each fact with a class name that doesn't depend on its language
+    FACT_CLASSES = {
+        "ter": ("col-emeaMgt", 100), "pe": ("col-priceEarnings", 1), "pb": ("col-priceBook", 1),
+        "duration": ("col-modelOad", 1), "coupon": ("col-weightedAvgCoupon", 100),
+    }
+
+    def _download_market(self, url: str) -> dict:
+        r = requests.get(url, headers=self.HEADERS, timeout=60)
+        r.raise_for_status()
+        return self._parse_market(r.text)
+
+    @classmethod
+    def _parse_market(cls, page: str) -> dict:
+        soup = BeautifulSoup(page, "lxml")
+        facts = {}
+        for item in soup.select(".product-data-item"):
+            name = next((c for c in item.get("class", []) if c.startswith("col-")), None)
+            value = item.select_one(".data")
+            if name and value:
+                facts.setdefault(name, (value.get_text(" ", strip=True), item))
+
+        data = {key: cls._fact(facts, name, scale) for key, (name, scale) in cls.FACT_CLASSES.items()}
+        # Hedged share classes publish the yield after hedging, under a name of its own
+        yields = [n for n in facts if re.search("yield", n, re.I) and not re.search("dividend|distribut|trailing|twelve", n, re.I)]
+        yields.sort(key=lambda n: "hedged" not in n.lower())
+        data["yield"] = cls._fact(facts, yields[0], 100) if yields else None
+        currency = facts.get("col-seriesBaseCurrencyCode") or facts.get("col-baseCurrencyCode") or ("",)
+        data["currency"] = currency[0].upper()
+        dated = facts.get("col-priceEarnings") or facts.get("col-modelOad")
+        day = re.search(r"(\d{2})/(\d{2})/(\d{4})", dated[1].get_text(" ")) if dated else None
+        data["as_of"] = f"{day.group(3)}-{day.group(2)}-{day.group(1)}" if day else None
+
+        # Growth of 10,000 includes dividends; the plain price is the fallback
+        data["prices"], data["distributing"] = cls._chart(page, "performanceData"), False
+        if not data["prices"]:
+            data["prices"] = cls._chart(page, "navData")
+            use = facts.get("col-useOfProfitsCode", ("",))[0].lower()
+            data["distributing"] = "distrib" in use
+        return data
+
+    @staticmethod
+    def _fact(facts: dict, name: str, scale: float):
+        """ "27,36" or "27.36" -> 27.36; None if the page has a dash or nothing."""
+        match = re.search(r"-?\d+(?:[.,]\d+)?", facts.get(name, ("",))[0])
+        return round(float(match.group().replace(",", ".")) / scale, 8) if match else None
+
+    @staticmethod
+    def _chart(page: str, name: str) -> list:
+        """The points of a chart embedded in the page. Its months count from 0."""
+        match = re.search(rf"var {name}\s*=\s*(\[.*?\]);", page, re.S)
+        points = re.findall(r"Date\.UTC\((\d+),(\d+),(\d+)\),\s*y:\s*Number\(\(([\d.]+)\)", match.group(1)) if match else []
+        return [[f"{int(y):04}-{int(m) + 1:02}-{int(d):02}", float(price)] for y, m, d, price in points]
 
     def _parse_raw(self, raw_data: bytes) -> pd.DataFrame:
         # Decode

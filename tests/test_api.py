@@ -40,6 +40,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(scenarios, "SCENARIO_DIR", tmp_path / "scenarios")
     api._results.clear()
+    api._profiles.clear()
     calls.clear()
     with patch.object(ISharesProvider, "fetch_holdings", fake_fetch):
         yield TestClient(api.app, base_url="http://localhost")
@@ -131,6 +132,18 @@ def test_only_provider_sites_are_ever_fetched(client, url):
 
 def test_requests_for_other_hosts_are_refused(client):
     assert client.get("/api/start", headers={"host": "evil.example"}).status_code == 400
+
+
+def test_market_only_loads_holdings_it_has_not_seen(client):
+    with patch.object(api.Market, "describe", autospec=True, side_effect=lambda self, positions, profiles: dict(profiles)):
+        body = client.post("/api/market", json={"positions": [FUND, GOLD]}).json()
+        assert body[FUND["url"]]["equity"] == pytest.approx(1.0)
+        client.post("/api/market", json={"positions": [{**FUND, "weight": 0.1}, GOLD]})
+    assert len(calls) == 1
+
+
+def test_market_refuses_other_sites(client):
+    assert client.post("/api/market", json={"positions": [{"url": "https://example.com/a", "weight": 1}]}).status_code == 422
 
 
 def test_holdings_can_be_searched_and_paged(client):

@@ -1,13 +1,37 @@
 from abc import ABC, abstractmethod
+import json
+import math
 import pandas as pd
 import logging
 from datetime import datetime
 from pathlib import Path
+from typing import Dict, List
 import re
 import urllib.parse
 from .taxonomy import normalize_sector, normalize_asset_class, normalize_country, normalize_currency
 
 logger = logging.getLogger(__name__)
+
+# Share splits seen in practice, either way round
+_SPLITS = (2, 3, 4, 5, 8, 10, 15, 20, 25, 30, 40, 50, 100, 200, 500, 1000)
+
+
+def adjust_splits(prices: List) -> List:
+    """
+    Rescale prices before a share split, which divides the price of one share overnight
+    without anybody losing money. No fund moves that much in a day otherwise.
+    """
+    adjusted, factor = [], 1.0
+    following = None
+    for day, price in reversed(prices):
+        if following and not 0.6 < following / price < 1.6:
+            ratio = following / price
+            size = min(_SPLITS, key=lambda n: abs(math.log(n) - abs(math.log(ratio))))
+            factor *= size if ratio > 1 else 1 / size
+        adjusted.append([day, price * factor])
+        following = price
+    return adjusted[::-1]
+
 
 class ETFProvider(ABC):
     """
@@ -43,19 +67,9 @@ class ETFProvider(ABC):
         """
         Public method: Handles Caching + Downloading + Parsing.
         """
-        # 1. Generate a safe filename from the URL (e.g., ishares_sp500.csv).
-        # Includes the query string, not just the path: a provider that identifies
-        # the fund via a query param would otherwise collide every such fund onto
-        # the same cache file.
-        parsed = urllib.parse.urlparse(url)
-        safe_name = re.sub(r"[^A-Za-z0-9]+", "_", (parsed.path.strip("/") + "_" + parsed.query))
-        # If the name is too short (e.g. home page), use a hash or generic name
-        if len(safe_name) < 5:
-             safe_name = "etf_" + str(abs(hash(url)))
-        
-        file_path = cache_dir / f"{safe_name}.csv"
+        file_path = cache_dir / f"{self._safe_name(url)}.csv"
 
-        # 2. Use the cache if asked to and it is readable
+        # 1. Use the cache if asked to and it is readable
         if use_cache and file_path.exists():
             logger.info(f"Using cached file: {file_path}")
             try:
@@ -63,7 +77,7 @@ class ETFProvider(ABC):
             except Exception as e:
                 logger.warning(f"Unreadable cache {file_path}, forcing download. Error: {e}")
 
-        # 3. Download. The file is only saved once it has parsed, so a bad response
+        # 2. Download. The file is only saved once it has parsed, so a bad response
         # (e.g. a maintenance page) can never replace a good cached copy.
         try:
             logger.info(f"Downloading fresh data for: {url}")
@@ -87,6 +101,52 @@ class ETFProvider(ABC):
         logger.info(f"Saved cache to: {file_path}")
         df.attrs["downloaded_at"] = datetime.now()
         return df
+
+    @staticmethod
+    def _safe_name(url: str) -> str:
+        """
+        File name for a URL. Includes the query string, not just the path: a provider that
+        identifies the fund via a query param would otherwise collide every such fund onto
+        the same cache file.
+        """
+        parsed = urllib.parse.urlparse(url)
+        safe_name = re.sub(r"[^A-Za-z0-9]+", "_", (parsed.path.strip("/") + "_" + parsed.query))
+        # If the name is too short (e.g. home page), use a hash or generic name
+        return safe_name if len(safe_name) >= 5 else "etf_" + str(abs(hash(url)))
+
+    def _download_market(self, url: str) -> Dict:
+        """
+        Internal method: the fund's price history and facts, as far as they are published:
+          prices        [[ISO date, price], ...], oldest first, with dividends if possible
+          currency      of the prices
+          ter, yield, coupon   fractions (0.002 for 0.20%); yield is to maturity
+          pe, pb, duration     plain numbers
+          distributing  True if dividends are paid out and missing from the prices
+          as_of         date of the facts
+        """
+        raise NotImplementedError("this provider has no price history here")
+
+    def fetch_market(self, url: str, cache_dir: Path, use_cache: bool = True) -> Dict:
+        """Public method: price history and fund facts, cached like the holdings."""
+        file_path = cache_dir / f"{self._safe_name(url)}.json"
+        if use_cache and file_path.exists():
+            try:
+                return json.loads(file_path.read_text(encoding="utf-8"))
+            except ValueError as e:
+                logger.warning(f"Unreadable cache {file_path}, forcing download. Error: {e}")
+        try:
+            data = self._download_market(url)
+            data["prices"] = adjust_splits([[day, price] for day, price in data["prices"] if price and price > 0])
+            if not data["prices"] or not data["currency"]:
+                raise ValueError("No prices, or no currency for them, in the provider's data")
+        except Exception as e:
+            if use_cache or not file_path.exists():
+                raise
+            logger.warning(f"Refresh failed for {url}, using previous copy. Error: {e}")
+            return json.loads(file_path.read_text(encoding="utf-8"))
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        file_path.write_text(json.dumps(data), encoding="utf-8")
+        return data
 
     def _load_cached(self, file_path: Path) -> pd.DataFrame:
         df = self._parse_and_check(file_path.read_bytes())

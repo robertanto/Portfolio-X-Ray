@@ -168,12 +168,26 @@ def _manual_currency(item: Dict) -> str:
     return "Unknown"
 
 
+def _profile(holdings: pd.DataFrame) -> Dict:
+    """How much of a fund is equities, bonds and cash, and its bonds' average maturity in years."""
+    weight, classes = holdings["weight"], holdings["asset_class"]
+    bonds = holdings[is_bond_class(classes)].reindex(columns=["weight", "years_to_maturity"]).dropna()
+    dated = bonds["weight"].sum()
+    return {
+        "equity": float(weight[is_equity_class(classes)].sum()),
+        "bond": float(weight[is_bond_class(classes)].sum()),
+        "cash": float(weight[classes.isin(["Liquidità", "Money Market"])].sum()),
+        "maturity": float((bonds["weight"] * bonds["years_to_maturity"]).sum() / dated) if dated > 0 else None,
+    }
+
+
 class PortfolioManager:
     def __init__(self, portfolio_config: List[Dict]):
         self.config = portfolio_config
         self.holdings = pd.DataFrame()
         self.issues: List[str] = []    # problems the user must see, not just the log
         self.sources: List[Dict] = []  # per fund: when its data was downloaded
+        self.profiles: Dict[str, Dict] = {}  # fund URL -> what kind of fund it is
         self._labels: Dict[str, str] = {}  # fund URL -> unique display name
 
     def fetch_and_process(self, skip_download: bool = False):
@@ -207,6 +221,7 @@ class PortfolioManager:
                     )
                     
                     self._record_source(url, df)
+                    self.profiles[url] = _profile(df)
                     df["fund"] = self._label(url)
                     if hedged_to := _hedge_currency(item):
                         df["currency"] = hedged_to

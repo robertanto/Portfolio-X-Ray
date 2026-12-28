@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timezone
 from io import BytesIO
 import requests
 import pandas as pd
@@ -19,6 +20,8 @@ class XtrackersProvider(ETFProvider):
     bond holdings never get a years_to_maturity value from this provider.
     """
     EXPORT_URL = "https://etf.dws.com/etfdata/export/LUX/ENG/excel/product/constituent/{isin}/"
+    # What the product page itself loads to draw its price chart
+    CHART_URL = "https://etf.deutsche-am.com/api/pdp/en-lu/etf/{slug}/performancechart"
     HEADER_ROW = 3  # 0-indexed: title row, disclaimer row, blank row, header row
 
     def can_handle(self, url: str) -> bool:
@@ -37,6 +40,28 @@ class XtrackersProvider(ETFProvider):
         r = requests.get(self.EXPORT_URL.format(isin=isin))
         r.raise_for_status()
         return r.content
+
+    def _download_market(self, url: str) -> dict:
+        self._extract_isin(url)  # raises if this isn't a product page
+        slug = url.split("?")[0].rstrip("/").split("/")[-1]
+        r = requests.get(self.CHART_URL.format(slug=slug), timeout=60)
+        r.raise_for_status()
+        return self._parse_market(r.json(), slug)
+
+    @staticmethod
+    def _parse_market(answer: dict, slug: str) -> dict:
+        names = [s.get("identifier", "") for s in answer.get("seriesConfiguration") or []]
+        column = next((i for i, name in enumerate(names) if name.startswith("NAV")), None)
+        currency = re.search(r"\((\w{3})\)", names[column]) if column is not None else None
+        if not currency:
+            raise ValueError("No price history in Xtrackers' answer")
+        return {
+            "currency": currency.group(1),
+            # Share classes ending in D pay dividends out: "...-ucits-etf-1d"
+            "distributing": bool(re.search(r"-\d+d(-|$)", slug.lower())),
+            "prices": [[f"{datetime.fromtimestamp(day / 1000, timezone.utc):%Y-%m-%d}", values[column][0]]
+                       for day, values in answer.get("values") or []],
+        }
 
     def _parse_raw(self, raw_data: bytes) -> pd.DataFrame:
         df = pd.read_excel(BytesIO(raw_data), engine="openpyxl", skiprows=self.HEADER_ROW)
