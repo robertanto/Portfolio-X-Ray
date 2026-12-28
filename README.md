@@ -20,11 +20,18 @@
 -   **Before / After**: Compare what you're trying with your saved portfolio or any saved scenario, by asset class, country, currency, sector or stock.
 -   **Visible Data Problems**: The app warns when a fund fails to load or refresh, its data is over 30 days old, or its holdings don't add up to about 100%.
 -   **Benchmark**: See where your equities are over- or underweight against MSCI World, MSCI ACWI or any supported ETF, plus your active share.
--   **Smart Caching**: Saves downloaded files locally to `data/raw` to avoid repeated downloads and speed up loading.
+-   **Value and Costs**: P/E and P/B of your equities next to MSCI World, yield, duration and coupon of your bonds, and what your funds cost per year.
+-   **Expected Return**: A rough long-term estimate for each holding, with the sum it comes from. Every number can be replaced with your own.
+-   **Risk**: How today's mix would have done in euro against MSCI World: return, volatility, worst fall and Sharpe ratio, which holdings cause the ups and downs, and how they move together.
+-   **Smart Caching**: Saves downloaded files locally to `data/raw` and `data/market` to avoid repeated downloads and speed up loading.
 
 **Companies, compared with a benchmark**
 
 <img src="./assets/web_companies.png" style="max-width:800px; width:100%">
+
+**Risk and past returns**
+
+<img src="./assets/web_risk.png" style="max-width:800px; width:100%">
 
 *Screenshots use the example `portfolio.yaml`, which exists to show the app and is not a suggestion of what to hold.*
 
@@ -39,6 +46,15 @@ Last checked against the live sites in December 2026:
 | Xtrackers | ✅ Works | ⚠️ Mostly missing from its export, shown as "Unknown" | ❌ | ✅ |
 | Vanguard | ❌ Its website currently refuses automated downloads | – | – | – |
 
+Prices and fund facts, used for value, expected return and risk:
+
+| Provider | Prices | Costs | P/E, P/B, yield, duration |
+|---|---|---|---|
+| iShares | ✅ Dividends included | ✅ | ✅ |
+| Amundi | ✅ Dividends missing for distributing funds | ✅ | ❌ |
+| Xtrackers | ✅ Dividends missing for distributing funds | ❌ | ❌ |
+| Vanguard | ❌ | ❌ | ❌ |
+
 Synthetic (swap) ETFs, such as the Amundi S&P 500 in the example, publish the basket of securities they hold, which differs from the index they track. Their look-through and overlap reflect that basket.
 
 ## 📂 Project Structure
@@ -47,6 +63,7 @@ Synthetic (swap) ETFs, such as the Amundi S&P 500 in the example, publish the ba
 -   **`api.py`**: The local HTTP API the web app uses. It also serves the built app.
 -   **`portfolio_manager.py`**: The core logic. Fetches holdings per provider, applies portfolio weights, and combines them into one list.
 -   **`analysis.py`**: Breakdowns, comparisons, fund overlap and active share, computed from the combined holdings.
+-   **`market.py`**: Price histories as monthly euro returns, fund facts and interest rates. The web app does the sums on them (`web/src/numbers.ts`), so they follow a drag.
 -   **`scenarios.py`**: Saves and loads named portfolio variants.
 -   **`providers/`**: Plug-and-play ETF providers. Each provider (e.g. `ishares.py`, `amundi.py`, `vanguard.py`, `xtrackers.py`) implements downloading and parsing for one ETF issuer; `factory.py` picks the right provider based on the URL. Add a new issuer by dropping in a new provider class and registering it in the factory. `taxonomy.py` normalizes sector/asset-class/country labels across providers (each uses a different language and/or classification scheme) so holdings merge reliably instead of showing up as duplicate categories. Providers are only added here if they can supply real per-holding sector/country data - a provider whose API can't expose that (UBS, Invesco) was deliberately left out rather than have its holdings silently show up as "Unknown" in those breakdowns.
 -   **`portfolio.yaml`**: The example portfolio.
@@ -105,7 +122,22 @@ Then open http://localhost:8000. Only your own computer can reach it: there are 
 -   **Compare with**: Your starting portfolio, a benchmark or a saved scenario. Any ETF can be a benchmark: save it alone as a scenario at 100%.
 -   **Refresh data**: Downloads every fund again. If that fails, the previous copy is kept and you'll see a warning.
 
-To work on the web app itself, keep `python api.py` running and start `npm run dev` in `web/`.
+To work on the web app itself, keep `python api.py` running and start `npm run dev` in `web/`. Run the tests with `python -m pytest` and, in `web/`, `npm test`.
+
+## 🧮 How the figures are worked out
+
+-   **P/E and P/B** combine the funds' profits and book values, not their ratios. A fund that publishes none borrows the S&P 500's if it moves like it, otherwise MSCI World's, and is marked ≈. The published figures use the last twelve months and leave out companies that lost money.
+-   **Expected return**, per year before inflation:
+    -   Equities: the fund's earnings yield (E/P) averaged with MSCI World's, plus inflation, minus costs.
+    -   Bonds: yield to maturity minus costs. If the fund doesn't publish it, the yield of 7-year euro government bonds.
+    -   Cash: the 3-month Euribor rate. It is also the risk-free rate in the Sharpe ratios.
+    -   Gold, Bitcoin and anything else: inflation only, as a placeholder until you type your own number.
+    -   Your own numbers and your inflation (2% unless you change it) stay in your browser.
+-   **Past returns** use complete months, in euro, with the weights put back in place every month. They start when the youngest holding does, up to ten years back, and holdings with under three years of prices are left out. A young fund can be extended with an index it closely follows. The app says so whenever any of this applies.
+-   **Worst fall** compares month-end prices, so falls within a month were deeper.
+-   **Sharpe ratio** comes with a 95% range, because a few years of returns say little about it.
+
+Gold prices come from the iShares Physical Gold ETC, Bitcoin's from Binance, exchange and interest rates from the European Central Bank. Those sites only see which data is asked for, never your weights.
 
 ## ⚠️ Disclaimer
 
