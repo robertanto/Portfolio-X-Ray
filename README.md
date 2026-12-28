@@ -15,6 +15,7 @@
     -   **Single Stock Exposure** (See your overlap in Apple, Microsoft, etc.)
 -   **Interactive Dashboard**: A "lovely" Streamlit interface to visualize data.
 -   **Live Sandbox**: Edit your portfolio composition directly in the dashboard to simulate changes without modifying your config file.
+-   **Visible Data Problems**: The dashboard warns when a fund fails to load or refresh, its data is over 30 days old, or its holdings don't add up to about 100%.
 -   **Smart Caching**: Saves downloaded files locally to `data/raw` to avoid repeated downloads and speed up loading.
 
 <img src="./assets/equity.png" style="max-width:600px; width:100%">
@@ -67,7 +68,7 @@ python -m streamlit run dashboard.py
 
 ### In the Dashboard:
 
-1.  **Sidebar**: Toggle "Skip Download" to use cached data or force a fresh download from the provider.
+1.  **Sidebar**: Toggle "Skip Download" to use cached data or force a fresh download from the provider. Click **"Refresh Data"** to download every fund again once. If that fails, the previous copy is kept and you'll see a warning.
 2.  **Expandable Editor**: Click **"Edit Portfolio Composition"** to change weights or add new assets on the fly. Click **"🚀 Update Analysis"** to see the results immediately.
 
 <img src="./assets/portfolio_editing.png" style="max-width:600px; width:100%">

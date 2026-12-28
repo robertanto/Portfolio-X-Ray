@@ -1,6 +1,7 @@
 import pytest
 import pandas as pd
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -131,3 +132,88 @@ def test_bond_maturity_distribution_missing_column(mock_provider_factory):
 
     views = manager.get_aggregated_views()
     assert views["bond_by_maturity"].empty
+
+
+def _stock_view(rows):
+    manager = PortfolioManager([])
+    manager.holdings = pd.DataFrame(
+        rows, columns=["ticker", "name", "country", "weight"]
+    ).assign(asset_class="Equity", sector="Tech")
+    return manager.get_aggregated_views()["equity_by_stock"]
+
+def test_same_stock_with_different_spellings_is_merged():
+    view = _stock_view([
+        ("AAPL", "APPLE INC", "United States", 0.4),
+        ("AAPL", "APPLE", "United States", 0.2),
+        ("US0378331005", "Apple Inc.", "United States", 0.4),
+    ])
+    assert len(view) == 1
+    assert view.iloc[0]["weight_norm"] == pytest.approx(1.0)
+
+def test_shared_ticker_merges_truncated_names_across_all_providers():
+    view = _stock_view([
+        ("CTSH", "COGNIZANT TECHNOLOGY SOLUTIONS COR", "United States", 0.4),
+        ("CTSH", "COGNIZANT TECHNOLOGY SOLUTIONS CLA", "United States", 0.3),
+        ("ISIN1", "Cognizant Technology Solutions Cla", "United States", 0.3),
+    ])
+    assert len(view) == 1
+
+def test_different_stocks_are_not_merged():
+    view = _stock_view([
+        ("GOOGL", "ALPHABET INC CLASS A", "United States", 0.2),
+        ("GOOG", "ALPHABET INC CLASS C", "United States", 0.2),
+        ("8001", "ITOCHU CORP", "Japan", 0.2),
+        ("8001", "OTHER 8001", "Hong Kong", 0.2),
+        ("-", "NO TICKER ONE", "Italy", 0.1),
+        ("-", "NO TICKER TWO", "Italy", 0.1),
+    ])
+    assert len(view) == 6
+
+def _run_with_fund(mock_provider_factory, weights=(1.0,), attrs=None, error=None):
+    provider = MagicMock()
+    df = pd.DataFrame({"ticker": "A", "name": "A", "asset_class": "Equity", "weight": list(weights)})
+    df.attrs.update(attrs or {})
+    provider.fetch_holdings.return_value = df
+    provider.fetch_holdings.side_effect = error
+    mock_provider_factory.get_provider.return_value = provider
+    manager = PortfolioManager([{"url": "http://x.com/my-fund/ie00b4l5y983", "weight": 0.29}])
+    manager.fetch_and_process()
+    return manager
+
+def test_healthy_fund_raises_no_issue(mock_provider_factory):
+    manager = _run_with_fund(mock_provider_factory, attrs={"downloaded_at": datetime.now()})
+    assert manager.issues == []
+    assert manager.sources[0]["fund"] == "my-fund"
+
+def test_failed_fund_is_reported(mock_provider_factory):
+    issues = _run_with_fund(mock_provider_factory, error=RuntimeError("503")).issues
+    assert len(issues) == 1
+    assert "my-fund" in issues[0] and "29.0%" in issues[0] and "503" in issues[0]
+
+def test_incomplete_weights_are_reported(mock_provider_factory):
+    issues = _run_with_fund(mock_provider_factory, weights=(0.5, 0.26)).issues
+    assert len(issues) == 1 and "76.0%" in issues[0]
+
+def test_old_data_is_reported(mock_provider_factory):
+    attrs = {"downloaded_at": datetime.now() - timedelta(days=45)}
+    issues = _run_with_fund(mock_provider_factory, attrs=attrs).issues
+    assert len(issues) == 1 and "45 days old" in issues[0]
+
+def test_failed_refresh_is_reported(mock_provider_factory):
+    attrs = {"downloaded_at": datetime.now(), "refresh_error": "403 Forbidden"}
+    issues = _run_with_fund(mock_provider_factory, attrs=attrs).issues
+    assert len(issues) == 1 and "403 Forbidden" in issues[0]
+
+def test_names_equal_only_without_suffix_stay_apart_across_countries():
+    view = _stock_view([
+        ("EQT", "EQT CORP", "United States", 0.5),
+        ("EQT", "EQT", "Sweden", 0.5),
+    ])
+    assert len(view) == 2
+
+def test_identical_names_merge_even_if_providers_disagree_on_country():
+    view = _stock_view([
+        ("LIN", "LINDE PLC", "United States", 0.5),
+        ("IE000S9YS762", "Linde Plc", "Ireland", 0.5),
+    ])
+    assert len(view) == 1

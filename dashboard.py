@@ -1,3 +1,4 @@
+import re
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -77,18 +78,21 @@ def df_to_config(df):
     return config
 
 @st.cache_data(show_spinner=False)
-def run_analysis(config, skip_download):
+def run_analysis(config, skip_download, _force_refresh=False):
     """
     Runs the portfolio analysis based on the provided config object.
     Cached based on the config content, so editing triggers a re-run.
+    _force_refresh isn't part of the cache key (leading underscore), so the result of
+    a refresh, including its warnings, is kept until the config or settings change.
+    Returns (views, issues, sources, error).
     """
     manager = PortfolioManager(config)
     with st.spinner("Crunching numbers..."):
         try:
-            manager.fetch_and_process(skip_download=skip_download)
-            return manager.get_aggregated_views(), None
+            manager.fetch_and_process(skip_download=skip_download and not _force_refresh)
+            return manager.get_aggregated_views(), manager.issues, manager.sources, None
         except Exception as e:
-            return None, str(e)
+            return None, [], [], str(e)
 
 # --- Sidebar ---
 st.sidebar.title("⚙️ Settings")
@@ -100,8 +104,9 @@ skip_dl = st.sidebar.checkbox(
     help="If checked, uses local files in data/raw. Uncheck to force a fresh download from each ETF provider."
 )
 
-if st.sidebar.button("Clear Cache & Reload", type="primary"):
+if st.sidebar.button("Refresh Data", type="primary", help="Download every fund again now, even if Skip Download is checked."):
     st.cache_data.clear()
+    st.session_state.force_refresh = True
     st.rerun()
 
 st.sidebar.info("Edit the portfolio composition in the main area ➔")
@@ -144,7 +149,22 @@ with st.expander("📝 **Edit Portfolio Composition** (Live Sandbox)", expanded=
 
 # --- 2. Run Analysis ---
 # We use the config from session state (which might have just been updated)
-views, error = run_analysis(st.session_state.portfolio_config, skip_download=skip_dl)
+views, issues, sources, error = run_analysis(
+    st.session_state.portfolio_config,
+    skip_download=skip_dl,
+    _force_refresh=st.session_state.pop("force_refresh", False),
+)
+
+for issue in issues:
+    # Fund names, URLs and error text are not markdown
+    st.warning(re.sub(r"([\\`*_{}\[\]<>$~:#])", r"\\\1", issue), icon="⚠️")
+
+if sources:
+    with st.expander("🗓️ Data freshness"):
+        st.dataframe(pd.DataFrame(sources), hide_index=True, column_config={
+            "fund": "Fund",
+            "downloaded": st.column_config.DatetimeColumn("Downloaded", format="DD MMM YYYY, HH:mm"),
+        })
 
 if error:
     st.error(f"Error processing portfolio: {error}")
@@ -310,7 +330,8 @@ else:
     with tab4:
         st.markdown("### Explore all holdings")
         if all_holdings is not None and not all_holdings.empty:
-            st.dataframe(all_holdings, use_container_width=True, height=600, column_config={
+            # Weights are fractions; the "%" format doesn't multiply by 100 itself
+            st.dataframe(all_holdings.assign(weight=all_holdings["weight"] * 100), use_container_width=True, height=600, column_config={
                 "weight": st.column_config.NumberColumn("Weight", format="%.4f %%")
             })
             st.caption(f"Total rows: {len(all_holdings)}")

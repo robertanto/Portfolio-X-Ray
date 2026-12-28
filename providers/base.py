@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 import pandas as pd
 import logging
+from datetime import datetime
 from pathlib import Path
 import re
 import urllib.parse
@@ -52,31 +53,49 @@ class ETFProvider(ABC):
         
         file_path = cache_dir / f"{safe_name}.csv"
 
-        raw_content = None
-
-        # 2. Check Cache
+        # 2. Use the cache if asked to and it is readable
         if use_cache and file_path.exists():
             logger.info(f"Using cached file: {file_path}")
             try:
-                with open(file_path, "rb") as f:
-                    raw_content = f.read()
+                return self._load_cached(file_path)
             except Exception as e:
-                logger.warning(f"Corrupt cache {file_path}, forcing download. Error: {e}")
+                logger.warning(f"Unreadable cache {file_path}, forcing download. Error: {e}")
 
-        # 3. Download if needed
-        if raw_content is None:
+        # 3. Download. The file is only saved once it has parsed, so a bad response
+        # (e.g. a maintenance page) can never replace a good cached copy.
+        try:
             logger.info(f"Downloading fresh data for: {url}")
             raw_content = self._download_raw(url)
-            
-            # Save to cache
-            cache_dir.mkdir(parents=True, exist_ok=True)
-            with open(file_path, "wb") as f:
-                f.write(raw_content)
-            logger.info(f"Saved cache to: {file_path}")
+            df = self._parse_and_check(raw_content)
+        except Exception as e:
+            if use_cache or not file_path.exists():
+                raise
+            # A forced refresh failed: fall back to the previous copy, and say so.
+            try:
+                df = self._load_cached(file_path)
+            except Exception:
+                raise e
+            logger.warning(f"Refresh failed for {url}, using previous copy. Error: {e}")
+            df.attrs["refresh_error"] = str(e)
+            return df
 
-        # 4. Parse and Validate
-        df = self._parse_raw(raw_content)
-        return self._validate_output(df)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        with open(file_path, "wb") as f:
+            f.write(raw_content)
+        logger.info(f"Saved cache to: {file_path}")
+        df.attrs["downloaded_at"] = datetime.now()
+        return df
+
+    def _load_cached(self, file_path: Path) -> pd.DataFrame:
+        df = self._parse_and_check(file_path.read_bytes())
+        df.attrs["downloaded_at"] = datetime.fromtimestamp(file_path.stat().st_mtime)
+        return df
+
+    def _parse_and_check(self, raw_content: bytes) -> pd.DataFrame:
+        df = self._validate_output(self._parse_raw(raw_content))
+        if not df["weight"].sum() > 0:
+            raise ValueError("No holdings with a weight found in the provider's data")
+        return df
 
     def _validate_output(self, df: pd.DataFrame) -> pd.DataFrame:
         # Ensure standardized output

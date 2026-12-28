@@ -42,12 +42,16 @@ BOND_TYPE_BUCKETS = {
     # --- Government-Related (supranational / agency / local authority) ---
     "supranational": "Government-Related",
     "local authority": "Government-Related",
+    "local government": "Government-Related",
+    "local government guarantee": "Government-Related",
+    "local government no guarantee": "Government-Related",
     "agency fixed rate": "Government-Related",
     "owned no guarantee": "Government-Related",
 
     # --- Securitized ---
     "mortgage collateralized": "Securitized",
     "non-agency cmbs": "Securitized",
+    "cmbs (titolo obbligazionario per il quale la garanzia di pagamento è rappresentata da un portafoglio di mutui)": "Securitized",
     "hybrid collateralized": "Securitized",
     "public sector collateralized": "Securitized",
     "covered other": "Securitized",
@@ -59,6 +63,8 @@ BOND_TYPE_BUCKETS = {
     "elettrico": "Corporate",
     "beni di consumo ciclici": "Corporate",
     "assicurazioni": "Corporate",
+    "sanità": "Corporate",
+    "immobili": "Corporate",
     "tecnologia": "Corporate",
     "comunicazioni": "Corporate",
     "beni indiretti": "Corporate",

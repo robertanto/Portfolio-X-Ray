@@ -98,3 +98,13 @@ def test_country_unrecognized_passes_through():
 
 def test_country_none_passes_through():
     assert normalize_country(None) is None
+
+def test_newer_ishares_bond_labels_are_bucketed():
+    """Labels seen in iShares' December 2026 Global Aggregate file"""
+    assert normalize_sector("Local Government", "Bond") == "Government-Related"
+    assert normalize_sector("Local Government Guarantee", "Bond") == "Government-Related"
+    assert normalize_sector("Local Government No Guarantee", "Bond") == "Government-Related"
+    assert normalize_sector("Sanità", "Bond") == "Corporate"
+    assert normalize_sector("Immobili", "Bond") == "Corporate"
+    # Same label, different meaning for equities
+    assert normalize_sector("Immobili", "Equity") == "Real Estate"

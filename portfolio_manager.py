@@ -1,5 +1,7 @@
+import re
 import pandas as pd
 import logging
+from datetime import datetime
 from pathlib import Path
 from typing import List, Dict
 from providers.factory import ProviderFactory
@@ -46,10 +48,74 @@ def _bucket_maturity(value: float) -> str:
         return "10-20y"
     return "20y+"
 
+
+# A fund's holdings should add up to ~100%; beyond this gap the user is warned.
+WEIGHT_SUM_TOLERANCE = 0.02
+STALE_AFTER_DAYS = 30
+
+_LEGAL_WORDS = {
+    "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY",
+    "LTD", "LIMITED", "PLC", "NV", "SA", "AG", "SE", "SPA",
+}
+_NO_TICKER = {"", "-", "UNKNOWN", "NAN", "NONE"}
+
+
+def _stock_name_key(name: str) -> str:
+    """
+    "APPLE INC", "Apple Inc." and "APPLE" -> "APPLE". Share classes stay distinct.
+    The first word is always kept, so a name can't be reduced to nothing.
+    """
+    words = re.sub(r"[^\w&]+", " ", str(name).upper().replace("'", "")).split()
+    words = ["CLASS" if w == "CL" else w for w in words]
+    return " ".join(words[:1] + [w for w in words[1:] if w not in _LEGAL_WORDS])
+
+
+def _stock_keys(equities: pd.DataFrame) -> pd.Series:
+    """
+    One group id per stock. Two holdings are the same stock if they share any of:
+      - the exact name (any country: providers disagree on e.g. Linde, US or Ireland)
+      - the name minus legal suffixes, in the same country (EQT Corp in the US and
+        EQT AB in Sweden are different companies)
+      - the ticker, in the same country (truncated names; other providers give an
+        ISIN or SEDOL here, which simply won't match)
+    """
+    parent = {}
+
+    def find(node):
+        parent.setdefault(node, node)
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    columns = equities.reindex(columns=["name", "country", "ticker"]).fillna("").astype(str)
+    rows = []
+    for name, country, ticker in columns.itertuples(index=False):
+        exact, ticker = name.strip().upper(), ticker.strip().upper()
+        node = ("name", exact)
+        rows.append(node)
+        links = [("key", _stock_name_key(name), country)]
+        if ticker not in _NO_TICKER and country not in ("", "Unknown"):
+            links.append(("ticker", ticker, country))
+        for link in links:
+            parent[find(link)] = find(node)
+    return pd.Series([find(node)[1] for node in rows], index=equities.index)
+
+
+def _fund_label(url: str) -> str:
+    """Readable fund name from its page URL (the last part that isn't just an ISIN)."""
+    parts = [p for p in url.split("?")[0].split("/") if p]
+    if len(parts) > 1 and re.fullmatch(r"[A-Za-z]{2}[A-Za-z0-9]{9}\d", parts[-1]):
+        return parts[-2]
+    return parts[-1] if parts else url
+
+
 class PortfolioManager:
     def __init__(self, portfolio_config: List[Dict]):
         self.config = portfolio_config
         self.holdings = pd.DataFrame()
+        self.issues: List[str] = []    # problems the user must see, not just the log
+        self.sources: List[Dict] = []  # per fund: when its data was downloaded
 
     def fetch_and_process(self, skip_download: bool = False):
         """
@@ -57,6 +123,8 @@ class PortfolioManager:
                        If False, forces a fresh download.
         """
         data_frames = []
+        self.issues = []
+        self.sources = []
         
         # Ensure directory exists
         RAW_DIR.mkdir(parents=True, exist_ok=True)
@@ -78,11 +146,16 @@ class PortfolioManager:
                         use_cache=skip_download
                     )
                     
+                    self._record_source(url, df)
                     df["weight"] = df["weight"] * allocation_weight
                     data_frames.append(df)
 
                 except Exception as e:
                     logger.error(f"Error processing {url}: {e}")
+                    self.issues.append(
+                        f"{_fund_label(url)} could not be loaded, so {allocation_weight:.1%} of the "
+                        f"portfolio is missing from every chart. ({e})"
+                    )
             else:
                 # Manual assets
                 df = pd.DataFrame([{
@@ -99,6 +172,26 @@ class PortfolioManager:
             self.holdings = pd.concat(data_frames, ignore_index=True)
         else:
             self.holdings = pd.DataFrame()
+
+    def _record_source(self, url: str, df: pd.DataFrame):
+        label = _fund_label(url)
+        downloaded_at = df.attrs.pop("downloaded_at", None)
+        refresh_error = df.attrs.pop("refresh_error", None)
+        self.sources.append({"fund": label, "downloaded": downloaded_at})
+
+        if refresh_error:
+            self.issues.append(
+                f"{label} could not be refreshed; showing the copy from "
+                f"{downloaded_at:%d %b %Y}. ({refresh_error})"
+            )
+        elif downloaded_at and (age := (datetime.now() - downloaded_at).days) > STALE_AFTER_DAYS:
+            self.issues.append(f"{label} data is {age} days old. Use \"Refresh Data\" to update it.")
+
+        total = df["weight"].sum()
+        if abs(total - 1) > WEIGHT_SUM_TOLERANCE:
+            self.issues.append(
+                f"{label} holdings add up to {total:.1%} instead of 100%, so its exposures are distorted."
+            )
 
     def get_aggregated_views(self) -> Dict[str, pd.DataFrame]:
         if self.holdings.empty:
@@ -139,13 +232,10 @@ class PortfolioManager:
 
         # ... (Rest of the function remains the same) ...
 
-        # Grouped by name only: "ticker" isn't comparable across providers (ISIN vs
-        # SEDOL vs local exchange ticker), so the same stock from two providers would
-        # otherwise show as two separate bars/stacked segments under one label. Providers
-        # also disagree on casing ("APPLE INC" vs "Apple Inc"), so group on a
-        # case/whitespace-normalized key and keep one of the original spellings for display.
+        # The same stock is spelled differently across funds and providers; group on a
+        # normalized key and keep one of the original spellings for display.
         if not equities.empty:
-            equities["_name_key"] = equities["name"].str.strip().str.upper()
+            equities["_name_key"] = _stock_keys(equities)
             equity_by_stock = (
                 equities.groupby("_name_key")
                 .agg(name=("name", "first"), weight_norm=("weight_norm", "sum"))

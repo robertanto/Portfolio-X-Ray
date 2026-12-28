@@ -132,3 +132,32 @@ AAPL,Apple Inc,Tecnologia,Stati Uniti,Azionario,5.50
 
     df = provider._parse_raw(csv_content)
     assert "years_to_maturity" not in df.columns
+
+
+HEADER_IT = "Ticker dell'emittente,Nome,Settore,Area Geografica,Asset Class,Valore di mercato,Ponderazione (%)\n"
+
+def test_weights_come_from_market_value_when_published_ones_round_to_zero(provider):
+    """Regression: 0.00-rounded rows made ~24% of Global Aggregate disappear"""
+    rows = ['T,TREASURY,Buoni Del Tesoro,Stati Uniti,Obbligazionario,"600.000,00","60,00"']
+    rows += ['X,CORP BOND,Elettrico,Stati Uniti,Obbligazionario,"4,00","0,00"'] * 100_000
+    df = provider._parse_raw((HEADER_IT + "\n".join(rows)).encode("utf-8"))
+
+    assert df["weight"].sum() == pytest.approx(1.0)
+    assert df["weight"].iloc[1:].sum() == pytest.approx(0.4)
+
+def test_published_weights_kept_when_market_value_disagrees(provider):
+    csv = HEADER_IT + 'A,A,IT,Italia,Azionario,"100,00","80,00"\nB,B,IT,Italia,Azionario,"100,00","20,00"\n'
+    df = provider._parse_raw(csv.encode("utf-8"))
+    assert list(df["weight"]) == pytest.approx([0.8, 0.2])
+
+def test_english_market_values_use_english_number_format(provider):
+    csv = (
+        "Issuer Ticker,Name,Sector,Location,Asset Class,Market Value,Weight (%)\n"
+        'A,A,IT,Italy,Equity,"1,500.50",75.01\nB,B,IT,Italy,Equity,"500.00",24.99\n'
+    )
+    df = provider._parse_raw(csv.encode("utf-8"))
+    assert list(df["weight"]) == pytest.approx([1500.5 / 2000.5, 500 / 2000.5])
+
+def test_parse_raw_rejects_non_holdings_file(provider):
+    with pytest.raises(ValueError, match="no weight column"):
+        provider._parse_raw(b"<html>maintenance</html>")

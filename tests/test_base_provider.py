@@ -151,3 +151,45 @@ def test_fetch_holdings_forces_download(provider, temp_cache_dir):
         
         # Should have been called twice (once for first run, once for forced second run)
         assert mock_download.call_count == 2
+
+
+URL = "http://test.com/some-etf"
+
+def _parse_or_fail(raw):
+    if raw == b"bad":
+        raise ValueError("bad file")
+    return pd.DataFrame([{"ticker": raw.decode(), "weight": 1.0}])
+
+@pytest.fixture
+def picky_provider(provider):
+    with patch.object(provider, "_parse_raw", side_effect=_parse_or_fail):
+        yield provider
+
+def test_bad_download_is_not_cached(picky_provider, temp_cache_dir):
+    with patch.object(picky_provider, "_download_raw", side_effect=[b"bad", b"good"]):
+        with pytest.raises(ValueError):
+            picky_provider.fetch_holdings(URL, temp_cache_dir)
+        df = picky_provider.fetch_holdings(URL, temp_cache_dir)
+    assert df.iloc[0]["ticker"] == "good"
+
+def test_failed_refresh_falls_back_to_previous_copy(picky_provider, temp_cache_dir):
+    with patch.object(picky_provider, "_download_raw", side_effect=[b"good", b"bad"]):
+        picky_provider.fetch_holdings(URL, temp_cache_dir)
+        df = picky_provider.fetch_holdings(URL, temp_cache_dir, use_cache=False)
+        again = picky_provider.fetch_holdings(URL, temp_cache_dir)
+
+    assert df.iloc[0]["ticker"] == "good"
+    assert df.attrs["refresh_error"] == "bad file"
+    assert again.iloc[0]["ticker"] == "good"  # the good copy was not overwritten
+
+def test_unreadable_cache_is_downloaded_again(picky_provider, temp_cache_dir):
+    with patch.object(picky_provider, "_download_raw", side_effect=[b"good", b"new"]):
+        picky_provider.fetch_holdings(URL, temp_cache_dir)
+        next(temp_cache_dir.iterdir()).write_bytes(b"bad")
+        df = picky_provider.fetch_holdings(URL, temp_cache_dir)
+    assert df.iloc[0]["ticker"] == "new"
+
+def test_holdings_without_weights_are_an_error(provider, temp_cache_dir):
+    with patch.object(provider, "_parse_raw", return_value=pd.DataFrame()):
+        with pytest.raises(ValueError, match="No holdings"):
+            provider.fetch_holdings(URL, temp_cache_dir)

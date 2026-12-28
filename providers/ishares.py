@@ -1,3 +1,4 @@
+import logging
 import requests
 import urllib.parse
 import pandas as pd
@@ -5,6 +6,8 @@ from datetime import datetime
 from io import BytesIO
 from bs4 import BeautifulSoup
 from .base import ETFProvider
+
+logger = logging.getLogger(__name__)
 
 class ISharesProvider(ETFProvider):
     HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; PortfolioBot/1.0)"}
@@ -27,10 +30,16 @@ class ISharesProvider(ETFProvider):
         "asset class": "asset_class",
         "ponderazione (%)": "weight",
         "weight (%)": "weight",
+        "valore di mercato": "market_value",
+        "market value": "market_value",
         # Maturity date only appears on bond-fund CSVs.
         "scadenza": "maturity_date",
         "maturity": "maturity_date",
     }
+
+    # Largest gap (as a fraction of the fund) tolerated between a published weight and
+    # the one derived from market value before market values are considered unreliable.
+    MAX_WEIGHT_GAP = 0.0025
 
     def can_handle(self, url: str) -> bool:
         return "ishares.com" in url or "blackrock.com" in url
@@ -85,21 +94,22 @@ class ISharesProvider(ETFProvider):
         
         # Normalize Headers & Types
         df.columns = [c.strip().lower() for c in df.columns]
+        european = "ponderazione (%)" in df.columns
         df = df.rename(columns=self.COLUMN_MAPPING)
         
-        # European number formatting fix: "1.000,00" -> 1000.00
-        if "weight" in df.columns and df["weight"].dtype == object:
-            df["weight"] = (
-                df["weight"].astype(str)
-                .str.replace(".", "", regex=False)
-                .str.replace(",", ".", regex=False)
-            )
+        if "weight" not in df.columns:
+            raise ValueError("iShares file has no weight column (not a holdings file?)")
+        df["weight"] = self._to_number(df["weight"], european)
 
         # Scale Weight (approximate logic: if sum > 1.5, divide by 100)
         # Note: Ideally we check the column content, but this heuristic works for iShares
-        temp_sum = pd.to_numeric(df["weight"], errors='coerce').sum()
-        if temp_sum > 1.5:
-            df["weight"] = pd.to_numeric(df["weight"], errors='coerce') / 100.0
+        if df["weight"].sum() > 1.5:
+            df["weight"] = df["weight"] / 100.0
+
+        if "market_value" in df.columns:
+            df["weight"] = self._precise_weights(
+                df["weight"], self._to_number(df["market_value"], european)
+            )
 
         # Convert maturity date ("25/08/2033", or "-" for non-bond rows) into years-to-maturity
         if "maturity_date" in df.columns:
@@ -107,3 +117,31 @@ class ISharesProvider(ETFProvider):
             df["years_to_maturity"] = (parsed_dates - datetime.now()).dt.days / 365.25
 
         return df
+
+    @staticmethod
+    def _to_number(values: pd.Series, european: bool) -> pd.Series:
+        """Parse "1.000,00" (Italian files) or "1,000.00" (English files)."""
+        if values.dtype == object:
+            values = values.astype(str)
+            if european:
+                values = values.str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
+            else:
+                values = values.str.replace(",", "", regex=False)
+        return pd.to_numeric(values, errors="coerce")
+
+    @classmethod
+    def _precise_weights(cls, published: pd.Series, market_value: pd.Series) -> pd.Series:
+        """
+        Published weights are rounded to two decimals, so in a fund with thousands of
+        holdings most rows read 0.00 (about a quarter of Global Aggregate vanishes).
+        Market value carries the full precision. If the two disagree by more than
+        rounding, keep the published weights.
+        """
+        total = market_value.sum()
+        if not total > 0:
+            return published
+        derived = market_value / total
+        if (derived - published).abs().max() > cls.MAX_WEIGHT_GAP:
+            logger.warning("iShares market values disagree with published weights; using published weights")
+            return published
+        return derived
