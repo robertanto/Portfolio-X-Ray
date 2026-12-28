@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 import re
 import urllib.parse
-from .taxonomy import normalize_sector, normalize_asset_class, normalize_country
+from .taxonomy import normalize_sector, normalize_asset_class, normalize_country, normalize_currency
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +17,8 @@ class ETFProvider(ABC):
     # Numeric columns that not every provider can supply (e.g. bond time-to-maturity).
     # Missing ones are filled with NaN rather than forced/faked.
     OPTIONAL_NUMERIC_COLUMNS = ["years_to_maturity"]
+    # Text columns not every provider can supply; missing ones become "Unknown".
+    OPTIONAL_TEXT_COLUMNS = ["currency"]
 
     @abstractmethod
     def can_handle(self, url: str) -> bool:
@@ -108,8 +110,12 @@ class ETFProvider(ABC):
             if col not in df.columns:
                 df[col] = pd.NA
 
+        for col in self.OPTIONAL_TEXT_COLUMNS:
+            if col not in df.columns:
+                df[col] = "Unknown"
+
         # Keep only required + optional columns
-        df = df[self.REQUIRED_COLUMNS + self.OPTIONAL_NUMERIC_COLUMNS].copy()
+        df = df[self.REQUIRED_COLUMNS + self.OPTIONAL_NUMERIC_COLUMNS + self.OPTIONAL_TEXT_COLUMNS].copy()
 
         # --- FIX START ---
         # 1. Fill NaNs in string columns so downstream filters don't crash
@@ -129,6 +135,7 @@ class ETFProvider(ABC):
         df["asset_class"] = df["asset_class"].apply(normalize_asset_class)
         df["sector"] = df.apply(lambda row: normalize_sector(row["sector"], row["asset_class"]), axis=1)
         df["country"] = df["country"].apply(normalize_country)
+        df["currency"] = df["currency"].apply(normalize_currency)
 
         # 3. Optional numeric columns stay NaN when a provider can't supply them
         for col in self.OPTIONAL_NUMERIC_COLUMNS:

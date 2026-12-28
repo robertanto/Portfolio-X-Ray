@@ -106,6 +106,7 @@ class AmundiProvider(ETFProvider):
                 "sector": c.get("sector"),
                 "country": c.get("countryOfRisk"),
                 "asset_class": asset_class,
+                "currency": c.get("currency"),
                 "weight": row.get("weight", c.get("weight")),
                 # Only bond names reliably embed a maturity date; avoid false-positive
                 # matches on equity/company names that happen to contain digits.

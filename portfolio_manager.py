@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Dict
 from providers.factory import ProviderFactory
+from providers.taxonomy import normalize_currency
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -52,6 +53,8 @@ def _bucket_maturity(value: float) -> str:
 # A fund's holdings should add up to ~100%; beyond this gap the user is warned.
 WEIGHT_SUM_TOLERANCE = 0.02
 STALE_AFTER_DAYS = 30
+
+NO_CURRENCY = "No currency (gold, crypto)"
 
 _LEGAL_WORDS = {
     "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY",
@@ -124,6 +127,25 @@ def _fund_slug(url: str) -> str:
     return parts[-1] if parts else url
 
 
+def _hedge_currency(item: Dict):
+    """
+    The currency an ETF is hedged to, or None. Set by "currency" in the portfolio, or
+    read from the URL when it says so ("...-eur-hedged-..."). Many URLs don't.
+    """
+    if item.get("currency"):
+        return normalize_currency(item["currency"])
+    match = re.search(r"\b(eur|usd|gbp|chf)-hedged\b", item["url"].lower())
+    return match.group(1).upper() if match else None
+
+
+def _manual_currency(item: Dict) -> str:
+    if item.get("currency"):
+        return normalize_currency(item["currency"])
+    if str(item.get("asset_class", "")).lower() in ("commodity", "crypto"):
+        return NO_CURRENCY
+    return "Unknown"
+
+
 class PortfolioManager:
     def __init__(self, portfolio_config: List[Dict]):
         self.config = portfolio_config
@@ -164,6 +186,8 @@ class PortfolioManager:
                     
                     self._record_source(url, df)
                     df["fund"] = self._label(url)
+                    if hedged_to := _hedge_currency(item):
+                        df["currency"] = hedged_to
                     df["weight"] = df["weight"] * allocation_weight
                     data_frames.append(df)
 
@@ -182,6 +206,7 @@ class PortfolioManager:
                     "asset_class": item.get("asset_class", "Other"),
                     "sector": None,
                     "country": None,
+                    "currency": _manual_currency(item),
                     "weight": allocation_weight
                 }])
                 data_frames.append(df)
@@ -278,6 +303,7 @@ class PortfolioManager:
         return {
             "global_by_asset": group_sort(df, "asset_class"),
             "global_by_country": group_sort(df, "country"),
+            "global_by_currency": group_sort(df, "currency") if "currency" in df.columns else pd.DataFrame(),
             "equity_by_stock": equity_by_stock,
             "equity_by_sector": equities.groupby("sector")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
             "equity_by_country": equities.groupby("country")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),

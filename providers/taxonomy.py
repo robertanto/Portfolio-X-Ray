@@ -220,3 +220,16 @@ def normalize_country(raw_country) -> str:
         return ISO2_COUNTRY_MAP[key]
 
     return COUNTRY_TRANSLATION.get(key, raw_country)
+
+
+# --- Currency ---
+# Offshore renminbi and pence quotes are the same exposure as the main currency.
+CURRENCY_ALIASES = {"CNH": "CNY", "GBX": "GBP"}
+
+
+def normalize_currency(raw_currency) -> str:
+    """Three-letter currency code, or "Unknown" for blanks and placeholders."""
+    code = str(raw_currency).strip().upper()
+    if len(code) != 3 or not code.isalpha() or code == "NAN":
+        return "Unknown"
+    return CURRENCY_ALIASES.get(code, code)

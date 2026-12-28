@@ -10,6 +10,7 @@
 -   **Smart Aggregation**: breaks down your portfolio by:
     -   **Asset Class** (Equity, Bond, Crypto, etc.)
     -   **Geography** (Country exposure across all assets)
+    -   **Currency** (What your holdings trade in, taking hedged ETFs into account)
     -   **Sector** (Technology, Financials, etc.) and **Bond Type** (Government, Corporate, etc.) - normalized to a shared taxonomy so holdings from different providers merge correctly instead of fragmenting
     -   **Bond Maturity** (Time-to-maturity distribution across your bond holdings)
     -   **Single Stock Exposure** (See your overlap in Apple, Microsoft, etc.)
@@ -55,8 +56,11 @@ You can define your portfolio in `portfolio.yaml`. If the file is missing, the a
 
 - name: "Cash"
   asset_class: "Liquidità"
+  currency: "EUR"
   weight: 0.30  # 30% allocation
 ```
+
+`currency` is optional. Set it on **currency-hedged ETFs** (the currency they are hedged to) and on cash. Fund files list the currency of each underlying bond or stock but not whether the fund hedges it, so without this a hedged ETF looks unhedged. Vanguard provides no currency data, so its holdings show as "Unknown".
 
 ## 🖥️ Usage
 

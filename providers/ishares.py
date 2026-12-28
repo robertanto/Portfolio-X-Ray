@@ -32,6 +32,8 @@ class ISharesProvider(ETFProvider):
         "weight (%)": "weight",
         "valore di mercato": "market_value",
         "market value": "market_value",
+        "valuta di mercato": "currency",
+        "market currency": "currency",
         # Maturity date only appears on bond-fund CSVs.
         "scadenza": "maturity_date",
         "maturity": "maturity_date",

@@ -1,9 +1,11 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.append(str(Path(__file__).parent.parent))
 
-from providers.taxonomy import normalize_sector, normalize_asset_class, normalize_country
+from providers.taxonomy import normalize_sector, normalize_asset_class, normalize_country, normalize_currency
 
 def test_equity_sector_translated_from_italian():
     assert normalize_sector("Finanziari", "Equity") == "Financials"
@@ -108,3 +110,10 @@ def test_newer_ishares_bond_labels_are_bucketed():
     assert normalize_sector("Immobili", "Bond") == "Corporate"
     # Same label, different meaning for equities
     assert normalize_sector("Immobili", "Equity") == "Real Estate"
+
+@pytest.mark.parametrize("raw, expected", [
+    ("USD", "USD"), (" eur ", "EUR"), ("CNH", "CNY"), ("GBp", "GBP"), ("GBX", "GBP"),
+    ("-", "Unknown"), ("", "Unknown"), (None, "Unknown"), (float("nan"), "Unknown"),
+])
+def test_normalize_currency(raw, expected):
+    assert normalize_currency(raw) == expected

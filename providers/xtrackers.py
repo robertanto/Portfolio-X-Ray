@@ -49,6 +49,7 @@ class XtrackersProvider(ETFProvider):
             "sector": df["Industry Classification"],
             "country": df["Country"],
             "asset_class": asset_class,
+            "currency": df.get("Currency", "Unknown"),
             "weight": pd.to_numeric(df["Weighting"], errors="coerce"),
         })
 

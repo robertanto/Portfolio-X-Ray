@@ -161,3 +161,9 @@ def test_english_market_values_use_english_number_format(provider):
 def test_parse_raw_rejects_non_holdings_file(provider):
     with pytest.raises(ValueError, match="no weight column"):
         provider._parse_raw(b"<html>maintenance</html>")
+
+def test_currency_is_read_from_italian_and_english_files(provider):
+    it = "Ticker dell'emittente,Nome,Ponderazione (%),Valuta di mercato\nA,A,5.0,JPY\n"
+    en = "Issuer Ticker,Name,Weight (%),Market Currency\nA,A,5.0,JPY\n"
+    for csv in (it, en):
+        assert provider._parse_raw(csv.encode())["currency"].tolist() == ["JPY"]

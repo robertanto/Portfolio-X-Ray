@@ -56,7 +56,8 @@ def config_to_df(config_list):
             "weight": item.get("weight", 0.0),
             "url": item.get("url", ""),
             "name": item.get("name", ""),
-            "asset_class": item.get("asset_class", "")
+            "asset_class": item.get("asset_class", ""),
+            "currency": item.get("currency", "")
         }
         rows.append(row)
     return pd.DataFrame(rows)
@@ -75,6 +76,10 @@ def df_to_config(df):
             item["name"] = str(row["name"]).strip()
             item["asset_class"] = str(row["asset_class"]).strip()
         
+        currency = str(row["currency"]).strip().upper()
+        if currency not in ("", "NAN", "NONE"):
+            item["currency"] = currency
+
         config.append(item)
     return config
 
@@ -127,7 +132,8 @@ with st.expander("📝 **Edit Portfolio Composition** (Live Sandbox)", expanded=
         "weight": st.column_config.NumberColumn("Weight (0-1)", min_value=0.0, max_value=10.0, step=0.01, format="%.2f"),
         "url": st.column_config.TextColumn("ETF URL (iShares, Amundi, Vanguard, Xtrackers)", width="large", help="Leave empty for manual assets"),
         "name": st.column_config.TextColumn("Name (Manual)", help="Required only if URL is empty"),
-        "asset_class": st.column_config.SelectboxColumn("Asset Class (Manual)", options=["Azionario", "Obbligazionario", "Crypto", "Commodity", "Liquidità", "Other"])
+        "asset_class": st.column_config.SelectboxColumn("Asset Class (Manual)", options=["Azionario", "Obbligazionario", "Crypto", "Commodity", "Liquidità", "Other"]),
+        "currency": st.column_config.TextColumn("Currency", max_chars=3, help="For currency-hedged ETFs, the currency they are hedged to (e.g. EUR). For cash, its currency. Otherwise leave empty.")
     }
     
     edited_df = st.data_editor(
@@ -243,6 +249,21 @@ else:
             else:
                 st.info("No country data available.")
 
+        st.subheader("Currency Exposure")
+        global_currency = views.get("global_by_currency", pd.DataFrame())
+        if not global_currency.empty:
+            st.caption(
+                "The currency each holding trades in. Hedged ETFs count as the currency set in the portfolio "
+                "editor's Currency column: fund files don't reveal hedging, so set it there."
+            )
+            fig_currency = px.bar(global_currency.head(10), x='weight', y='currency', orientation='h', text_auto='.2%',
+                                  title="Top 10 Currencies (All Assets)", color='weight', color_continuous_scale='Bluyl')
+            fig_currency.update_layout(yaxis={'categoryorder': 'total ascending'})
+            fig_currency.update_traces(hovertemplate='Currency: %{y}<br>Weight: %{x:.2%}')
+            st.plotly_chart(fig_currency)
+        else:
+            st.info("No currency data available.")
+
     # TAB 2: EQUITY
     with tab2:
         st.caption("Note: Normalized to 100% of your Equity portion.")
@@ -342,7 +363,7 @@ else:
             st.info("Add at least two equity funds to see their overlap.")
 
         st.subheader("Where does an exposure come from?")
-        dimensions = {"Stock": "stock", "Country": "country", "Equity sector": "sector"}
+        dimensions = {"Stock": "stock", "Country": "country", "Currency": "currency", "Equity sector": "sector"}
         c1, c2 = st.columns([1, 3])
         dimension = dimensions[c1.selectbox("Look at", list(dimensions))]
         candidates = equity_holdings if dimension == "sector" else all_holdings

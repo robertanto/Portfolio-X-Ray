@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 # Ensure we can import from parent directory
 sys.path.append(str(Path(__file__).parent.parent))
 
-from portfolio_manager import PortfolioManager, _fund_label, is_equity_class, is_bond_class
+from portfolio_manager import PortfolioManager, NO_CURRENCY, _fund_label, _hedge_currency, is_equity_class, is_bond_class
 
 @pytest.fixture
 def mock_provider_factory():
@@ -230,3 +230,29 @@ def test_different_funds_never_share_a_label():
     manager = PortfolioManager([])
     urls = ["http://x.com/1/world-ucits-acc", "http://x.com/2/world-ucits-dist"]
     assert [manager._label(u) for u in urls + urls] == ["World", "World (2)"] * 2
+
+@pytest.mark.parametrize("item, expected", [
+    ({"url": "http://x.com/world-ucits"}, None),
+    ({"url": "http://x.com/bond-eur-hedged-ucits"}, "EUR"),
+    ({"url": "http://x.com/global-bond", "currency": "eur"}, "EUR"),
+])
+def test_hedge_currency(item, expected):
+    assert _hedge_currency(item) == expected
+
+def test_currency_view_covers_hedged_funds_and_manual_assets(mock_provider_factory):
+    provider = MagicMock()
+    provider.fetch_holdings.side_effect = lambda **kwargs: pd.DataFrame({
+        "ticker": ["A", "B"], "name": ["A", "B"], "asset_class": "Equity", "country": "Japan",
+        "sector": "Energy", "currency": ["USD", "JPY"], "weight": [0.5, 0.5],
+    })
+    mock_provider_factory.get_provider.return_value = provider
+    manager = PortfolioManager([
+        {"url": "http://x.com/plain", "weight": 0.4},
+        {"url": "http://x.com/hedged", "weight": 0.3, "currency": "EUR"},
+        {"name": "Gold", "asset_class": "Commodity", "weight": 0.1},
+        {"name": "Cash", "asset_class": "Liquidità", "weight": 0.1, "currency": "EUR"},
+        {"name": "Other cash", "asset_class": "Liquidità", "weight": 0.1},
+    ])
+    manager.fetch_and_process()
+    view = manager.get_aggregated_views()["global_by_currency"].set_index("currency")["weight"]
+    assert view.to_dict() == pytest.approx({"USD": 0.2, "JPY": 0.2, "EUR": 0.4, NO_CURRENCY: 0.1, "Unknown": 0.1})

@@ -58,3 +58,15 @@ def test_refresh_button_downloads_even_with_skip_download_checked(app):
         app.run()  # an ordinary rerun must reuse the refreshed result
     assert not app.exception
     assert calls == [True, False]
+
+
+def test_currency_survives_the_portfolio_editor(app):
+    app.session_state["portfolio_config"] = [
+        {"name": "Cash", "asset_class": "Liquidità", "weight": 1.0, "currency": "EUR"},
+    ]
+    app.run()
+    next(b for b in app.button if "Update Analysis" in b.label).click().run()
+    assert not app.exception
+    assert app.session_state["portfolio_config"] == [
+        {"name": "Cash", "asset_class": "Liquidità", "weight": 1.0, "currency": "EUR"},
+    ]
