@@ -102,8 +102,22 @@ def _stock_keys(equities: pd.DataFrame) -> pd.Series:
     return pd.Series([find(node)[1] for node in rows], index=equities.index)
 
 
+_LABEL_WORDS = {
+    "ishares": "iShares", "sp": "S&P", "msci": "MSCI", "usa": "USA", "esg": "ESG",
+    "eur": "EUR", "usd": "USD", "gbp": "GBP",
+}
+
+
 def _fund_label(url: str) -> str:
-    """Readable fund name from its page URL (the last part that isn't just an ISIN)."""
+    """Readable fund name from its page URL: ".../ishares-sp-500-ucits-etf" -> "iShares S&P 500"."""
+    slug = _fund_slug(url)
+    slug = re.sub(r"^[A-Za-z]{2}[A-Za-z0-9]{9}\d-", "", slug)           # Xtrackers' ISIN prefix
+    slug = re.sub(r"-ucits.*$", "", slug.lower()).replace("s-p-", "sp-")
+    return " ".join(_LABEL_WORDS.get(w, w.capitalize()) for w in slug.split("-") if w) or url
+
+
+def _fund_slug(url: str) -> str:
+    """The last part of the URL that isn't just an ISIN."""
     parts = [p for p in url.split("?")[0].split("/") if p]
     if len(parts) > 1 and re.fullmatch(r"[A-Za-z]{2}[A-Za-z0-9]{9}\d", parts[-1]):
         return parts[-2]
@@ -116,6 +130,7 @@ class PortfolioManager:
         self.holdings = pd.DataFrame()
         self.issues: List[str] = []    # problems the user must see, not just the log
         self.sources: List[Dict] = []  # per fund: when its data was downloaded
+        self._labels: Dict[str, str] = {}  # fund URL -> unique display name
 
     def fetch_and_process(self, skip_download: bool = False):
         """
@@ -125,6 +140,7 @@ class PortfolioManager:
         data_frames = []
         self.issues = []
         self.sources = []
+        self._labels = {}
         
         # Ensure directory exists
         RAW_DIR.mkdir(parents=True, exist_ok=True)
@@ -147,18 +163,20 @@ class PortfolioManager:
                     )
                     
                     self._record_source(url, df)
+                    df["fund"] = self._label(url)
                     df["weight"] = df["weight"] * allocation_weight
                     data_frames.append(df)
 
                 except Exception as e:
                     logger.error(f"Error processing {url}: {e}")
                     self.issues.append(
-                        f"{_fund_label(url)} could not be loaded, so {allocation_weight:.1%} of the "
+                        f"{self._label(url)} could not be loaded, so {allocation_weight:.1%} of the "
                         f"portfolio is missing from every chart. ({e})"
                     )
             else:
                 # Manual assets
                 df = pd.DataFrame([{
+                    "fund": item.get("name", "Unknown"),
                     "ticker": item.get("name", "MANUAL").upper(),
                     "name": item.get("name", "Unknown"),
                     "asset_class": item.get("asset_class", "Other"),
@@ -173,8 +191,19 @@ class PortfolioManager:
         else:
             self.holdings = pd.DataFrame()
 
+    def _label(self, url: str) -> str:
+        """Display name for a fund, numbered if two different URLs would share one."""
+        if url not in self._labels:
+            base = label = _fund_label(url)
+            n = 2
+            while label in self._labels.values():
+                label = f"{base} ({n})"
+                n += 1
+            self._labels[url] = label
+        return self._labels[url]
+
     def _record_source(self, url: str, df: pd.DataFrame):
-        label = _fund_label(url)
+        label = self._label(url)
         downloaded_at = df.attrs.pop("downloaded_at", None)
         refresh_error = df.attrs.pop("refresh_error", None)
         self.sources.append({"fund": label, "downloaded": downloaded_at})
@@ -235,14 +264,15 @@ class PortfolioManager:
         # The same stock is spelled differently across funds and providers; group on a
         # normalized key and keep one of the original spellings for display.
         if not equities.empty:
-            equities["_name_key"] = _stock_keys(equities)
+            equities["stock"] = equities.groupby(_stock_keys(equities))["name"].transform("first")
+            df["stock"] = equities["stock"]
             equity_by_stock = (
-                equities.groupby("_name_key")
-                .agg(name=("name", "first"), weight_norm=("weight_norm", "sum"))
-                .reset_index(drop=True)
+                equities.groupby("stock")["weight_norm"].sum()
+                .rename_axis("name").reset_index()
                 .sort_values("weight_norm", ascending=False)
             )
         else:
+            df["stock"] = None
             equity_by_stock = pd.DataFrame(columns=["name", "weight_norm"])
 
         return {

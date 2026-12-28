@@ -4,6 +4,7 @@ import pandas as pd
 import plotly.express as px
 import yaml
 from pathlib import Path
+from analysis import exposure_by_fund, fund_overlap
 from portfolio_manager import PortfolioManager, MATURITY_BUCKET_ORDER, is_equity_class, is_bond_class
 
 # --- Page Configuration ---
@@ -199,6 +200,7 @@ else:
         equity_holdings = all_holdings[is_equity_class(all_holdings["asset_class"])]
         top_equity_sector = equity_holdings.groupby("sector")["weight"].sum().sort_values(ascending=False)
     else:
+        equity_holdings = all_holdings
         top_equity_sector = pd.Series(dtype=float)
 
     if not top_equity_sector.empty:
@@ -216,7 +218,7 @@ else:
     st.divider()
 
     # --- Tabs ---
-    tab1, tab2, tab3, tab4 = st.tabs(["🌍 Overview", "📈 Equity Deep Dive", "🛡️ Bonds", "📄 Raw Data"])
+    tab1, tab2, tab3, tab_funds, tab4 = st.tabs(["🌍 Overview", "📈 Equity Deep Dive", "🛡️ Bonds", "🔀 Funds", "📄 Raw Data"])
 
     # TAB 1: OVERVIEW
     with tab1:
@@ -326,12 +328,44 @@ else:
         else:
             st.info("No bond maturity data.")
 
+    # TAB: FUNDS
+    with tab_funds:
+        st.subheader("Fund Overlap")
+        st.caption("How much of each pair of equity funds is the same stocks in the same weights. 100% = identical.")
+        overlap = fund_overlap(all_holdings, [s["fund"] for s in sources])
+        if len(overlap) > 1:
+            fig_overlap = px.imshow(overlap, text_auto='.0%', zmin=0, zmax=1, color_continuous_scale='Blues', aspect='auto')
+            fig_overlap.update_traces(hovertemplate='%{y}<br>%{x}<br>Overlap: %{z:.1%}<extra></extra>')
+            fig_overlap.update_layout(coloraxis_showscale=False, xaxis_title=None, yaxis_title=None)
+            st.plotly_chart(fig_overlap)
+        else:
+            st.info("Add at least two equity funds to see their overlap.")
+
+        st.subheader("Where does an exposure come from?")
+        dimensions = {"Stock": "stock", "Country": "country", "Equity sector": "sector"}
+        c1, c2 = st.columns([1, 3])
+        dimension = dimensions[c1.selectbox("Look at", list(dimensions))]
+        candidates = equity_holdings if dimension == "sector" else all_holdings
+        options = candidates.groupby(dimension)["weight"].sum().sort_values(ascending=False)
+        options = options[options > 0]
+        if not options.empty:
+            choice = c2.selectbox("Exposure (largest first, type to search)", options.index)
+            parts = exposure_by_fund(all_holdings, dimension, choice)
+            st.metric("Share of your whole portfolio", f"{options[choice]:.2%}")
+            fig_parts = px.bar(parts, x='weight', y='fund', orientation='h', text_auto='.2%')
+            fig_parts.update_layout(yaxis={'categoryorder': 'total ascending'}, yaxis_title=None,
+                                    xaxis_title="Share of portfolio", xaxis_tickformat='.1%')
+            fig_parts.update_traces(hovertemplate='%{y}<br>%{x:.2%}<extra></extra>')
+            st.plotly_chart(fig_parts)
+        else:
+            st.info("No data for this breakdown.")
+
     # TAB 4: RAW DATA
     with tab4:
         st.markdown("### Explore all holdings")
         if all_holdings is not None and not all_holdings.empty:
             # Weights are fractions; the "%" format doesn't multiply by 100 itself
-            st.dataframe(all_holdings.assign(weight=all_holdings["weight"] * 100), use_container_width=True, height=600, column_config={
+            st.dataframe(all_holdings.drop(columns="stock").assign(weight=all_holdings["weight"] * 100), use_container_width=True, height=600, column_config={
                 "weight": st.column_config.NumberColumn("Weight", format="%.4f %%")
             })
             st.caption(f"Total rows: {len(all_holdings)}")

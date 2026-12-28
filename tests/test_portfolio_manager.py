@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 # Ensure we can import from parent directory
 sys.path.append(str(Path(__file__).parent.parent))
 
-from portfolio_manager import PortfolioManager, is_equity_class, is_bond_class
+from portfolio_manager import PortfolioManager, _fund_label, is_equity_class, is_bond_class
 
 @pytest.fixture
 def mock_provider_factory():
@@ -183,12 +183,12 @@ def _run_with_fund(mock_provider_factory, weights=(1.0,), attrs=None, error=None
 def test_healthy_fund_raises_no_issue(mock_provider_factory):
     manager = _run_with_fund(mock_provider_factory, attrs={"downloaded_at": datetime.now()})
     assert manager.issues == []
-    assert manager.sources[0]["fund"] == "my-fund"
+    assert manager.sources[0]["fund"] == "My Fund"
 
 def test_failed_fund_is_reported(mock_provider_factory):
     issues = _run_with_fund(mock_provider_factory, error=RuntimeError("503")).issues
     assert len(issues) == 1
-    assert "my-fund" in issues[0] and "29.0%" in issues[0] and "503" in issues[0]
+    assert "My Fund" in issues[0] and "29.0%" in issues[0] and "503" in issues[0]
 
 def test_incomplete_weights_are_reported(mock_provider_factory):
     issues = _run_with_fund(mock_provider_factory, weights=(0.5, 0.26)).issues
@@ -217,3 +217,16 @@ def test_identical_names_merge_even_if_providers_disagree_on_country():
         ("IE000S9YS762", "Linde Plc", "Ireland", 0.5),
     ])
     assert len(view) == 1
+
+@pytest.mark.parametrize("url, label", [
+    ("https://www.blackrock.com/it/products/253743/ishares-sp-500-b-ucits-etf-acc-fund", "iShares S&P 500 B"),
+    ("https://www.amundietf.it/it/equity/amundi-core-sp-500-swap-ucits-etf-acc/lu1135865084", "Amundi Core S&P 500 Swap"),
+    ("https://etf.dws.com/en-lu/IE000Z9SJA06-s-p-500-ucits-etf-4c/", "S&P 500"),
+])
+def test_fund_labels_are_readable(url, label):
+    assert _fund_label(url) == label
+
+def test_different_funds_never_share_a_label():
+    manager = PortfolioManager([])
+    urls = ["http://x.com/1/world-ucits-acc", "http://x.com/2/world-ucits-dist"]
+    assert [manager._label(u) for u in urls + urls] == ["World", "World (2)"] * 2
