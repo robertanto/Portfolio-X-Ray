@@ -70,3 +70,30 @@ def test_currency_survives_the_portfolio_editor(app):
     assert app.session_state["portfolio_config"] == [
         {"name": "Cash", "asset_class": "Liquidità", "weight": 1.0, "currency": "EUR"},
     ]
+
+
+def test_before_after_compares_with_portfolio_file(app):
+    Path("portfolio.yaml").write_text("- {name: Gold, asset_class: Commodity, weight: 1.0}\n", encoding="utf-8")
+    app.session_state["portfolio_config"] = [
+        {"name": "Gold", "asset_class": "Commodity", "weight": 0.6},
+        {"name": "Bitcoin", "asset_class": "Crypto", "weight": 0.4},
+    ]
+    app.run()
+    assert not app.exception
+    table = next(d.value for d in app.dataframe if "change" in d.value.columns).set_index("asset_class")
+    assert table.loc["Commodity"].tolist() == pytest.approx([100.0, 60.0, -40.0])
+    assert table.loc["Crypto"].tolist() == pytest.approx([0.0, 40.0, 40.0])
+
+
+def test_scenario_can_be_saved_and_loaded(app):
+    original = [{"name": "Gold", "asset_class": "Commodity", "weight": 1.0}]
+    app.session_state["portfolio_config"] = original
+    app.run()
+    next(t for t in app.text_input if "scenario" in t.label).input("All gold").run()
+    next(b for b in app.button if "Save" in b.label).click().run()
+    app.session_state["portfolio_config"] = [{"name": "Cash", "asset_class": "Liquidità", "weight": 1.0}]
+    app.run()
+    next(s for s in app.selectbox if s.label == "Load a scenario").select("All gold").run()
+    next(b for b in app.button if "Load" in b.label).click().run()
+    assert not app.exception
+    assert app.session_state["portfolio_config"] == original

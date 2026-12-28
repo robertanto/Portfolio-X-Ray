@@ -4,7 +4,8 @@ import pandas as pd
 import plotly.express as px
 import yaml
 from pathlib import Path
-from analysis import exposure_by_fund, fund_overlap
+from analysis import compare_exposure, exposure_by_fund, fund_overlap
+from scenarios import list_scenarios, load_scenario, save_scenario
 from portfolio_manager import PortfolioManager, MATURITY_BUCKET_ORDER, is_equity_class, is_bond_class
 
 # --- Page Configuration ---
@@ -35,8 +36,8 @@ st.markdown("""
     """, unsafe_allow_html=True)
 
 # --- Session State Initialization ---
+config_file = Path("portfolio.yaml")
 if 'portfolio_config' not in st.session_state:
-    config_file = Path("portfolio.yaml")
     if config_file.exists():
         with open(config_file, "r", encoding="utf-8") as f:
             st.session_state.portfolio_config = yaml.safe_load(f)
@@ -82,6 +83,38 @@ def df_to_config(df):
 
         config.append(item)
     return config
+
+def as_text(message):
+    """Escape markdown: fund names, URLs and error text can contain any character."""
+    return re.sub(r"([\\`*_{}\[\]<>$~:#])", r"\\\1", message)
+
+def show_comparison(table, before_label, after_label, change_label="Change", top=15):
+    """Bar chart of the biggest changes, in percentage points, with the figures below it."""
+    dimension = table.columns[0]
+    table = table[table["change"].abs() >= 0.00005]
+    if table.empty:
+        st.info("No differences here.")
+        return
+    points = table.head(top).assign(change=table["change"] * 100)
+    fig = px.bar(points, x='change', y=dimension, orientation='h', text=points['change'].map('{:+.2f}'.format),
+                 height=130 + 28 * len(points))
+    fig.update_layout(yaxis_title=None, xaxis_title=f"{change_label} (percentage points)",
+                      yaxis={'categoryorder': 'array', 'categoryarray': points[dimension][::-1].tolist()})
+    fig.update_traces(marker_color=['#2a78d6' if c > 0 else '#e34948' for c in points['change']],
+                      textposition='outside', cliponaxis=False,
+                      hovertemplate='%{y}<br>%{x:+.2f} points<extra></extra>')
+    st.plotly_chart(fig)
+    percent = st.column_config.NumberColumn
+    st.dataframe(
+        table.assign(**{c: table[c] * 100 for c in ("before", "after", "change")}),
+        hide_index=True,
+        column_config={
+            dimension: dimension.replace("_", " ").capitalize(),
+            "before": percent(before_label, format="%.2f %%"),
+            "after": percent(after_label, format="%.2f %%"),
+            "change": percent(f"{change_label} (points)", format="%+.2f"),
+        },
+    )
 
 @st.cache_data(show_spinner=False)
 def run_analysis(config, skip_download, _force_refresh=False):
@@ -154,6 +187,23 @@ with st.expander("📝 **Edit Portfolio Composition** (Live Sandbox)", expanded=
         st.session_state.portfolio_config = new_config
         st.rerun()
 
+    # Scenarios
+    saved = list_scenarios()
+    c1, c2, c3, c4 = st.columns([3, 1, 3, 1], vertical_alignment="bottom")
+    scenario_name = c1.text_input("Save this table as a scenario", placeholder="e.g. Less US")
+    if c2.button("💾 Save", disabled=not scenario_name, use_container_width=True):
+        try:
+            st.success(f"Saved as {as_text(save_scenario(scenario_name, df_to_config(edited_df)))}.")
+        except (ValueError, OSError) as e:
+            st.error(as_text(str(e)))
+    to_load = c3.selectbox("Load a scenario", saved, index=None, placeholder="None selected" if saved else "None saved yet")
+    if c4.button("📂 Load", disabled=to_load is None, use_container_width=True):
+        try:
+            st.session_state.portfolio_config = load_scenario(to_load)
+            st.rerun()
+        except (ValueError, OSError, yaml.YAMLError) as e:
+            st.error(as_text(f"Could not load {to_load}: {e}"))
+
 # --- 2. Run Analysis ---
 # We use the config from session state (which might have just been updated)
 views, issues, sources, error = run_analysis(
@@ -163,8 +213,7 @@ views, issues, sources, error = run_analysis(
 )
 
 for issue in issues:
-    # Fund names, URLs and error text are not markdown
-    st.warning(re.sub(r"([\\`*_{}\[\]<>$~:#])", r"\\\1", issue), icon="⚠️")
+    st.warning(as_text(issue), icon="⚠️")
 
 if sources:
     with st.expander("🗓️ Data freshness"):
@@ -224,7 +273,7 @@ else:
     st.divider()
 
     # --- Tabs ---
-    tab1, tab2, tab3, tab_funds, tab4 = st.tabs(["🌍 Overview", "📈 Equity Deep Dive", "🛡️ Bonds", "🔀 Funds", "📄 Raw Data"])
+    tab1, tab2, tab3, tab_funds, tab_compare, tab4 = st.tabs(["🌍 Overview", "📈 Equity Deep Dive", "🛡️ Bonds", "🔀 Funds", "⚖️ Before / After", "📄 Raw Data"])
 
     # TAB 1: OVERVIEW
     with tab1:
@@ -380,6 +429,39 @@ else:
             st.plotly_chart(fig_parts)
         else:
             st.info("No data for this breakdown.")
+
+    # TAB: BEFORE / AFTER
+    with tab_compare:
+        st.subheader("What would change?")
+        st.caption("Compares the portfolio shown in the other tabs (after) with a starting point (before). "
+                   "Edit the weights above and click Update Analysis to try something.")
+        PORTFOLIO_FILE = "portfolio.yaml"
+        starting_points = ([PORTFOLIO_FILE] if config_file.exists() else []) + list_scenarios()
+        if starting_points:
+            c1, c2 = st.columns(2)
+            before_name = c1.selectbox("Before", starting_points)
+            dimensions = {"Asset class": "asset_class", "Country": "country", "Currency": "currency",
+                          "Equity sector": "sector", "Stock": "stock"}
+            dimension = dimensions[c2.selectbox("Compare by", list(dimensions))]
+            before_views = None
+            try:
+                if before_name == PORTFOLIO_FILE:
+                    before_config = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+                else:
+                    before_config = load_scenario(before_name)
+                before_views, before_issues, _, before_error = run_analysis(before_config, skip_download=True)
+            except (ValueError, OSError, yaml.YAMLError) as e:
+                before_issues, before_error = [], str(e)
+            if before_views:
+                for issue in before_issues:
+                    if issue not in issues:
+                        st.warning(as_text(f"{before_name}: {issue}"), icon="⚠️")
+                show_comparison(compare_exposure(before_views["all_holdings"], all_holdings, dimension),
+                                "Before", "After")
+            else:
+                st.error(as_text(f"Could not analyse {before_name}. {before_error or ''}"))
+        else:
+            st.info("Save a scenario first, so there is something to compare with.")
 
     # TAB 4: RAW DATA
     with tab4:

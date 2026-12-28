@@ -16,7 +16,8 @@
     -   **Single Stock Exposure** (See your overlap in Apple, Microsoft, etc.)
 -   **Fund Overlap**: See how much your equity funds duplicate each other, and which funds any stock, country or sector exposure comes from.
 -   **Interactive Dashboard**: A "lovely" Streamlit interface to visualize data.
--   **Live Sandbox**: Edit your portfolio composition directly in the dashboard to simulate changes without modifying your config file.
+-   **Live Sandbox**: Edit your portfolio composition directly in the dashboard to simulate changes without modifying your config file. Save variants as named scenarios (stored in `data/scenarios`).
+-   **Before / After**: Compare what you're trying with `portfolio.yaml` or any saved scenario, by asset class, country, currency, sector or stock.
 -   **Visible Data Problems**: The dashboard warns when a fund fails to load or refresh, its data is over 30 days old, or its holdings don't add up to about 100%.
 -   **Smart Caching**: Saves downloaded files locally to `data/raw` to avoid repeated downloads and speed up loading.
 
@@ -26,7 +27,8 @@
 
 -   **`dashboard.py`**: The frontend application (Streamlit). Handles the UI and interactive plotting.
 -   **`portfolio_manager.py`**: The core logic. Fetches holdings per provider, applies portfolio weights, and aggregates the data.
--   **`analysis.py`**: Fund overlap and per-fund breakdowns, computed from the combined holdings.
+-   **`analysis.py`**: Fund overlap, per-fund breakdowns and comparisons, computed from the combined holdings.
+-   **`scenarios.py`**: Saves and loads named portfolio variants.
 -   **`providers/`**: Plug-and-play ETF providers. Each provider (e.g. `ishares.py`, `amundi.py`, `vanguard.py`, `xtrackers.py`) implements downloading and parsing for one ETF issuer; `factory.py` picks the right provider based on the URL. Add a new issuer by dropping in a new provider class and registering it in the factory. `taxonomy.py` normalizes sector/asset-class/country labels across providers (each uses a different language and/or classification scheme) so holdings merge reliably instead of showing up as duplicate categories. Providers are only added here if they can supply real per-holding sector/country data - a provider whose API can't expose that (UBS, Invesco) was deliberately left out rather than have its holdings silently show up as "Unknown" in those breakdowns.
 -   **`portfolio.yaml`**: (Optional) Your initial portfolio configuration file.
 -   **`requirements.txt`**: Python dependencies.
