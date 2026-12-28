@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { analyze, getScenario, getStart, saveScenario, type Analysis, type Position, type Start } from './api'
+import { analyze, getMarket, getScenario, getStart, saveScenario, type Analysis, type Market, type Position, type Start } from './api'
 import { Bars } from './Bars'
 import { Companies } from './Companies'
 import { AddCard, Card, PositionCard } from './Editor'
 import { assignColors, day, percent, type Colors } from './format'
 import type { Snapshot } from './flows'
 import { Holdings } from './Holdings'
+import { keyOf } from './numbers'
 import { Overlap } from './Overlap'
 import { Portfolio } from './Portfolio'
+import { Value, type NumbersProps, type Rival } from './Value'
 import { scaleTo100, toWeight, totalOf } from './weights'
 import { World } from './World'
 
@@ -16,7 +18,7 @@ type Comparison = { id: string; name: string; positions: Position[] }
 /** A step back also restores which portfolio changes are measured from. */
 type Step = { positions: Position[]; base: Position[] }
 
-const SECTIONS = [['world', 'World'], ['companies', 'Companies'], ['money', 'Assets and currencies'], ['bonds', 'Bonds'], ['funds', 'Funds'], ['holdings', 'All holdings']]
+const SECTIONS = [['world', 'World'], ['companies', 'Companies'], ['money', 'Assets and currencies'], ['bonds', 'Bonds'], ['value', 'Value and costs'], ['funds', 'Funds'], ['holdings', 'All holdings']]
 const NO_EQUITY = 'There are no equities in this portfolio.'
 const NO_BONDS = 'There are no bonds in this portfolio.'
 
@@ -40,6 +42,9 @@ export function App() {
   const [selected, setSelected] = useState<number | null>(null)
   const [panel, setPanel] = useState<'add' | 'save' | null>(null)
   const refresh = useRef(false)
+  const [market, setMarket] = useState<Market | null>(null)
+  const [marketError, setMarketError] = useState('')
+  const refreshMarket = useRef(false)
 
   useEffect(() => {
     if (start) return
@@ -93,6 +98,28 @@ export function App() {
     return () => controller.abort()
   }, [result, base, before])
 
+  const rival: Rival | null = useMemo(() => {
+    if (comparison) return comparison
+    const world = start && Object.entries(start.benchmarks)[0]
+    return world ? { name: world[0], positions: world[1] } : null
+  }, [start, comparison])
+
+  // Prices and valuations don't depend on weights, so they're only asked for when a position is new
+  const wanted = useMemo(
+    () => new Map([...positions, ...base, ...(rival?.positions ?? [])].map((p) => [keyOf(p), { ...p, weight: 1 }])),
+    [positions, base, rival],
+  )
+  const wantedKeys = [...wanted.keys()].sort().join('\n')
+  const known = market !== null && [...wanted.keys()].every((key) => key in market.assets)
+  useEffect(() => {
+    if (!start || (known && !refreshMarket.current)) return
+    const controller = new AbortController()
+    getMarket([...wanted.values()], refreshMarket.current, controller.signal)
+      .then((m) => { setMarket(m); setMarketError(''); refreshMarket.current = false })
+      .catch((e) => { if (!controller.signal.aborted) setMarketError(message(e)) })
+    return () => controller.abort()
+  }, [start, wantedKeys, attempt])
+
   const change = (next: Position[], step = true) => {
     if (step) setPast((old) => [...old.slice(-49), { positions, base }])
     setPositions(next)
@@ -134,6 +161,9 @@ export function App() {
   const retry = () => { setError(''); setBusy(true); setAttempt((n) => n + 1) }
   const total = totalOf(positions)
   const analysis = result?.analysis
+  const issues = [...(analysis?.issues ?? []), ...(market?.issues ?? [])]
+  const numbers: NumbersProps | null = market && known && rival
+    ? { market, positions, labels, colors, before: positions !== base ? base : null, rival } : null
 
   return (
     <>
@@ -157,7 +187,7 @@ export function App() {
               </select>
             </label>
             <button disabled={busy || !start} title="Download the latest holdings from the fund providers"
-              onClick={() => { refresh.current = true; setBefore(null); retry() }}>
+              onClick={() => { refresh.current = refreshMarket.current = true; setBefore(null); retry() }}>
               {busy && refresh.current ? 'Refreshing…' : 'Refresh data'}
             </button>
             <ThemeButton />
@@ -171,10 +201,10 @@ export function App() {
               <button onClick={retry}>Try again</button>
             </div>
           )}
-          {analysis && analysis.issues.length > 0 && (
+          {analysis && issues.length > 0 && (
             <div className="alert" role="status">
               <strong>Some figures are incomplete</strong>
-              <ul>{analysis.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+              <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
             </div>
           )}
           {!analysis && !error && <p className="waiting" role="status">Reading your funds’ holdings. The first time can take a minute.</p>}
@@ -216,18 +246,23 @@ export function App() {
           )}
         </main>
       </div>
-      {analysis && <Details analysis={analysis} busy={busy} positions={positions} colors={colors} comparedWith={comparison?.name ?? null} />}
+      {analysis && <Details analysis={analysis} busy={busy} positions={positions} colors={colors} comparedWith={comparison?.name ?? null}
+        numbers={numbers} waiting={marketError || 'Reading price histories. The first time can take half a minute.'} />}
     </>
   )
 }
 
-function Details({ analysis, busy, positions, colors, comparedWith }: {
+function Details({ analysis, busy, positions, colors, comparedWith, numbers, waiting }: {
   analysis: Analysis
   busy: boolean
   positions: Position[]
   colors: Colors
   comparedWith: string | null
+  numbers: NumbersProps | null
+  /** Shown until the numbers are there */
+  waiting: string
 }) {
+  const missing = <p className="empty" role="status">{waiting}</p>
   const b = analysis.breakdowns
   const shared = { colors, comparedWith }
   const key = comparedWith && (
@@ -302,7 +337,12 @@ function Details({ analysis, busy, positions, colors, comparedWith }: {
         )}
       </section>
 
-      <section id="funds" className="band tint">
+      <section id="value" className="band tint">
+        <h2>What you’re paying</h2>
+        {numbers ? <Value {...numbers} /> : missing}
+      </section>
+
+      <section id="funds" className="band">
         <h2>Do your funds repeat each other?</h2>
         <p className="lead">How much of each pair of equity funds is the same stocks at the same weight. 100% means identical.</p>
         <div className="map-and-list">
@@ -316,7 +356,7 @@ function Details({ analysis, busy, positions, colors, comparedWith }: {
         </div>
       </section>
 
-      <section id="holdings" className="band">
+      <section id="holdings" className="band tint">
         <h2>All holdings</h2>
         <Holdings positions={positions} />
       </section>

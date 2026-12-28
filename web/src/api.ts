@@ -33,6 +33,38 @@ export type Analysis = {
   holdings_count: number
 }
 
+/** What is known about one position, whatever its weight. Fractions, except pe, pb, duration and maturity. */
+export type Asset = {
+  kind: 'equity' | 'bond' | 'cash' | 'gold' | 'bitcoin' | 'other'
+  ter: number | null
+  pe: number | null
+  pb: number | null
+  yield: number | null
+  duration: number | null
+  coupon: number | null
+  as_of: string | null
+  maturity: number | null
+  /** Pays out dividends that its prices leave out */
+  distributing: boolean
+  /** First month with a price of its own, and what fills the months before, if anything */
+  since: string | null
+  stand_in: string | null
+  /** Asset whose P/E to borrow, for equities that publish none */
+  valued_like: string | null
+  /** Monthly returns in euro, one per month in Market.months */
+  returns: (number | null)[]
+}
+
+export type Market = {
+  months: string[]
+  cash: (number | null)[]
+  cash_rate: number | null
+  euro_yield: number | null
+  assets: Record<string, Asset>
+  world: string
+  issues: string[]
+}
+
 export type Start = {
   file: string
   positions: Position[]
@@ -78,6 +110,8 @@ export const analyze = (
   request: { positions: Position[]; reference: Position[] | null; refresh?: boolean },
   signal?: AbortSignal,
 ) => call<Analysis>('analyze', request, signal)
+export const getMarket = (positions: Position[], refresh: boolean, signal?: AbortSignal) =>
+  call<Market>('market', { positions, refresh }, signal)
 export const getHoldings = (
   request: { positions: Position[]; search: string; offset: number; limit: number },
   signal?: AbortSignal,

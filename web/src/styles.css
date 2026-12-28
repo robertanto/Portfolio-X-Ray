@@ -220,7 +220,7 @@ details > .bars { max-width: 640px; }
 .origin .was { color: var(--ink-2); }
 .more { margin-top: 10px; }
 
-.scroll { overflow-x: auto; }
+.scroll { position: relative; overflow-x: auto; }
 table { border-collapse: collapse; }
 th { font-weight: 600; text-align: left; }
 .overlap { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 14.5px; }
@@ -238,7 +238,25 @@ th { font-weight: 600; text-align: left; }
 .holdings :is(th, td):nth-child(2) { text-align: right; padding-right: 22px; font-variant-numeric: tabular-nums; }
 .pager { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
 
+.side-by-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px 64px; align-items: start; }
+.side-by-side.wide-left { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.figures { width: 100%; }
+.figures :is(th, td) { padding: 10px 0 10px 18px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; font-variant-numeric: tabular-nums; }
+.figures :is(th, td):first-child { padding-left: 0; text-align: left; }
+.figures thead :is(th, td) { padding-top: 0; color: var(--ink-2); font-size: 14.5px; font-weight: 500; vertical-align: bottom; }
+.figures tbody td { white-space: nowrap; }
+.figures tbody td:nth-child(2) { font-weight: 650; }
+.figures small { display: block; max-width: 34ch; color: var(--ink-2); font-size: 13.5px; font-weight: 400; line-height: 1.35; }
+.figures.by-fund { margin-top: 10px; }
+.figures.by-fund tbody :is(th, td) { font-weight: 450; }
+.named { display: inline-flex; align-items: baseline; gap: 9px; line-height: 1.25; }
+.named i { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.notes { margin-top: 14px; color: var(--ink-2); font-size: 14.5px; }
+.notes p { max-width: 80ch; }
+.notes p + p { margin-top: 6px; }
+
 @media (max-width: 1000px) {
+  .side-by-side, .side-by-side.wide-left { grid-template-columns: minmax(0, 1fr); }
   .map-and-list, .companies { grid-template-columns: minmax(0, 1fr); }
   .portfolio { grid-template-columns: minmax(0, 1fr); }
   .switch { justify-self: start; }
@@ -257,5 +275,10 @@ th { font-weight: 600; text-align: left; }
   .plot[data-phone='true'] .card-place .card { width: 100%; border-radius: 14px 14px 0 0; padding-bottom: 28px; }
   .card.drop { position: fixed; inset: auto 0 0; z-index: 20; width: 100%; border-radius: 14px 14px 0 0; padding-bottom: 28px; }
   .off { margin-left: 0; }
+  .figures :is(th, td) { padding-left: 12px; }
+  .figures.by-fund { font-size: 14px; }
+  .figures.by-fund :is(th, td) { padding-left: 9px; }
+  .figures.by-fund :is(th, td):first-child { padding-left: 0; }
+  .figures.by-fund thead th { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } html { scroll-behavior: auto; } }
