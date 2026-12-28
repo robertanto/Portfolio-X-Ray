@@ -123,7 +123,7 @@ class ISharesProvider(ETFProvider):
     @staticmethod
     def _to_number(values: pd.Series, european: bool) -> pd.Series:
         """Parse "1.000,00" (Italian files) or "1,000.00" (English files)."""
-        if values.dtype == object:
+        if not pd.api.types.is_numeric_dtype(values):  # text is "object" in pandas 2, "str" in 3
             values = values.astype(str)
             if european:
                 values = values.str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
