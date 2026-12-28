@@ -2,7 +2,7 @@
 
 **Portfolio X-Ray** is a Python-based tool designed to analyze investment portfolios with a specific focus on looking through **ETFs** (currently **iShares**, **Amundi**, and **Xtrackers**; see [Supported providers](#-supported-providers)). It scrapes/queries the underlying holdings for each ETF provider, aggregates them with your manual assets (Crypto, Cash, etc.), and provides a deep-dive interactive dashboard.
 
-<img src="./assets/global.png" style="max-width:600px; width:100%">
+<img src="./assets/web.png" style="max-width:800px; width:100%">
 
 ## ✨ Features
 
@@ -15,22 +15,16 @@
     -   **Bond Maturity** (Time-to-maturity distribution across your bond holdings)
     -   **Single Stock Exposure** (See your overlap in Apple, Microsoft, etc.)
 -   **Fund Overlap**: See how much your equity funds duplicate each other, and which funds any stock, country or sector exposure comes from.
--   **Interactive Dashboard**: A "lovely" Streamlit interface to visualize data.
+-   **Web App**: A React interface that traces each position through to countries, currencies, asset classes and sectors, on desktop and phone-sized screens, light or dark. The original Streamlit dashboard is still included.
 -   **Live Sandbox**: Edit your portfolio composition directly in the dashboard to simulate changes without modifying your config file. Save variants as named scenarios (stored in `data/scenarios`).
 -   **Before / After**: Compare what you're trying with your saved portfolio or any saved scenario, by asset class, country, currency, sector or stock.
 -   **Visible Data Problems**: The dashboard warns when a fund fails to load or refresh, its data is over 30 days old, or its holdings don't add up to about 100%.
 -   **Benchmark**: See where your equities are over- or underweight against MSCI World, MSCI ACWI or any supported ETF, plus your active share.
 -   **Smart Caching**: Saves downloaded files locally to `data/raw` to avoid repeated downloads and speed up loading.
 
-<img src="./assets/equity.png" style="max-width:600px; width:100%">
+**Compared with a benchmark**
 
-**Fund overlap**
-
-<img src="./assets/funds.png" style="max-width:600px; width:100%">
-
-**Benchmark comparison**
-
-<img src="./assets/benchmark.png" style="max-width:600px; width:100%">
+<img src="./assets/web_compare.png" style="max-width:800px; width:100%">
 
 *Screenshots use the example `portfolio.yaml`, which exists to show the app and is not a suggestion of what to hold.*
 
@@ -49,7 +43,9 @@ Synthetic (swap) ETFs, such as the Amundi S&P 500 in the example, publish the ba
 
 ## 📂 Project Structure
 
--   **`dashboard.py`**: The frontend application (Streamlit). Handles the UI and interactive plotting.
+-   **`web/`**: The web app (React, TypeScript, Vite).
+-   **`api.py`**: The local HTTP API the web app uses. It also serves the built app.
+-   **`dashboard.py`**: The original Streamlit dashboard.
 -   **`portfolio_manager.py`**: The core logic. Fetches holdings per provider, applies portfolio weights, and aggregates the data.
 -   **`analysis.py`**: Fund overlap, per-fund breakdowns and comparisons, computed from the combined holdings.
 -   **`scenarios.py`**: Saves and loads named portfolio variants.
@@ -62,9 +58,15 @@ Synthetic (swap) ETFs, such as the Amundi S&P 500 in the example, publish the ba
 ## 🚀 Installation
 
 1.  **Clone or download** this repository.
-2.  **Install dependencies**:
+2.  **Install the Python dependencies**:
     ```bash
     pip install -r requirements.txt
+    ```
+3.  **Build the web app** (needs [Node.js](https://nodejs.org) 22.12 or newer; skip this if you only want the Streamlit dashboard):
+    ```bash
+    cd web
+    npm install
+    npm run build
     ```
 
 ## ⚙️ Configuration
@@ -91,21 +93,31 @@ The app starts with the example in `portfolio.yaml`. To use your own, copy it to
 
 ## 🖥️ Usage
 
-Run the dashboard using the following command:
+```bash
+python api.py
+```
+
+Then open http://localhost:8000. Only your own computer can reach it: there are no accounts, so don't expose it to a network.
+
+-   **Positions**: Change weights, add or remove ETFs and other assets. Results update as you go, and your portfolio file is never changed. Use **Save as a scenario** to keep a variant.
+-   **What's inside your funds**: Point at a fund or a country to trace it.
+-   **Bars**: Click one to see which funds it comes from.
+-   **Compare with**: Your starting portfolio, a benchmark or a saved scenario. Any ETF can be a benchmark: save it alone as a scenario at 100%.
+-   **Refresh data**: Downloads every fund again. If that fails, the previous copy is kept and you'll see a warning.
+
+To work on the web app itself, keep `python api.py` running and start `npm run dev` in `web/`.
+
+### Streamlit dashboard
 
 ```bash
 python -m streamlit run dashboard.py
 ```
 
-*Note: On Windows, using `python -m streamlit` is often more reliable than just `streamlit`.*
+<img src="./assets/global.png" style="max-width:600px; width:100%">
 
-### In the Dashboard:
-
-1.  **Sidebar**: Toggle "Skip Download" to use cached data or force a fresh download from the provider. Click **"Refresh Data"** to download every fund again once. If that fails, the previous copy is kept and you'll see a warning.
-2.  **Expandable Editor**: Click **"Edit Portfolio Composition"** to change weights or add new assets on the fly. Click **"🚀 Update Analysis"** to see the results immediately.
+Open **"Edit Portfolio Composition"** to change weights or add assets, then click **"🚀 Update Analysis"**.
 
 <img src="./assets/portfolio_editing.png" style="max-width:600px; width:100%">
-
 
 ## ⚠️ Disclaimer
 

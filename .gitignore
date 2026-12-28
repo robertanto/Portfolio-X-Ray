@@ -42,3 +42,8 @@ Thumbs.db
 # --- Your own portfolio (portfolio.yaml is the public example) ---
 
 portfolio.local.yaml
+
+# --- Web app ---
+
+node_modules/
+web/dist/
