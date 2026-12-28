@@ -1,89 +1,99 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Position } from './api'
 import { positionColor, type Colors } from './format'
+import { scaleTo100, setWeight, toPercent } from './weights'
 
 const ASSET_CLASSES = [
   ['Liquidità', 'Cash'], ['Commodity', 'Commodity'], ['Crypto', 'Crypto'],
   ['Equity', 'Equity'], ['Bond', 'Bond'], ['Other', 'Other'],
 ]
-/** Weights are fractions; four decimals of a percent avoids 28.999999999999996 */
-const toPercent = (weight: number) => +(weight * 100).toFixed(4)
-const toWeight = (value: number) => +(value / 100).toFixed(6)
 
-type Props = {
-  positions: Position[]
-  labels: string[]
-  colors: Colors
-  onChange: (positions: Position[]) => void
+/** A small panel that closes with Escape, its button or a click elsewhere, and gives focus back. */
+export function Card({ label, className = '', onClose, children }: { label: string; className?: string; onClose: () => void; children: ReactNode }) {
+  const card = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    if (!card.current!.contains(before)) card.current!.focus()
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { close.current(); before?.focus?.() } }
+    const press = (e: PointerEvent) => {
+      const target = e.target as Element
+      // The picture's own buttons switch the card themselves
+      if (!card.current?.contains(target) && !target.closest('.tag.source, .segment, [data-opens-card]')) close.current()
+    }
+    addEventListener('keydown', key)
+    addEventListener('pointerdown', press)
+    return () => { removeEventListener('keydown', key); removeEventListener('pointerdown', press) }
+  }, [])
+  return (
+    <div ref={card} className={`card ${className}`} role="dialog" aria-label={label} tabIndex={-1}>
+      <button className="close" aria-label="Close" onClick={onClose}>
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
+      </button>
+      {children}
+    </div>
+  )
 }
 
-export function Editor({ positions, labels, colors, onChange }: Props) {
-  const total = toPercent(positions.reduce((sum, p) => sum + p.weight, 0))
-  const update = (index: number, change: Partial<Position>) =>
-    onChange(positions.map((p, i) => (i === index ? { ...p, ...change } : p)))
-  /** To two decimals, with the rounding difference on the largest position so the total is exactly 100% */
-  const scale = () => {
-    const scaled = positions.map((p) => +((toPercent(p.weight) / total) * 100).toFixed(2))
-    scaled[scaled.indexOf(Math.max(...scaled))] += 100 - scaled.reduce((a, b) => a + b, 0)
-    onChange(positions.map((p, i) => ({ ...p, weight: toWeight(scaled[i]) })))
+export function PositionCard({ positions, index, label, colors, onChange, onClose }: {
+  positions: Position[]
+  index: number
+  label: string
+  colors: Colors
+  onChange: (positions: Position[]) => void
+  onClose: () => void
+}) {
+  const [balance, setBalance] = useState(true)
+  const [draft, setDraft] = useState<string | null>(null)
+  const position = positions[index]
+  const value = toPercent(position.weight)
+  const set = (next: number) => onChange(setWeight(positions, index, Math.min(Math.max(+next.toFixed(4), 0), 100), balance))
+  // Applied when done: typing "19" passes through "1", which would squash the others
+  const commit = () => {
+    const number = Number((draft ?? '').replace(',', '.'))
+    if (draft?.trim() && Number.isFinite(number) && number !== value) set(number)
+    setDraft(null)
+  }
+
+  const remove = () => {
+    const rest = positions.filter((_, i) => i !== index)
+    onChange(balance ? scaleTo100(rest) : rest)
+    onClose()
   }
 
   return (
-    <>
-      <ul className="positions">
-        {positions.map((p, i) => {
-          const label = labels[i] ?? p.name ?? 'Loading…'
-          return (
-            <li key={`${p.url ?? p.name}-${i}`}>
-              <div className="position-head">
-                <i style={{ background: positionColor(colors, label) }} />
-                {p.url ? <a href={p.url} target="_blank" rel="noreferrer" title="Open the fund’s page">{label}</a> : <span>{label}</span>}
-                <WeightInput label={label} value={toPercent(p.weight)} onChange={(v) => update(i, { weight: toWeight(v) })} />
-              </div>
-              <div className="position-tools">
-                <input type="range" min={0} max={100} step={0.5} value={toPercent(p.weight)} aria-label={`${label} weight`}
-                  onChange={(e) => update(i, { weight: toWeight(+e.target.value) })} />
-                <input className="currency" value={p.currency ?? ''} maxLength={3} placeholder={p.url ? 'Hedge' : 'Curr.'}
-                  aria-label={p.url ? `Currency ${label} is hedged to` : `Currency of ${label}`}
-                  title={p.url ? 'If this ETF is currency-hedged, the currency it’s hedged to (e.g. EUR). Otherwise leave empty.' : 'Its currency, e.g. EUR'}
-                  onChange={(e) => update(i, { currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, '') || undefined })} />
-                <button className="remove" aria-label={`Remove ${label}`} title="Remove" onClick={() => onChange(positions.filter((_, j) => j !== i))}>
-                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-                </button>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-      <p className="total" data-off={total !== 100}>
-        <span>Total</span>
-        {total !== 100 && total > 0 && <button onClick={scale}>Scale to 100%</button>}
-        <b>{+total.toFixed(2)}%</b>
-      </p>
-      <AddPosition onAdd={(p) => onChange([...positions, p])} />
-    </>
+    <Card label={`Edit ${label}`} onClose={onClose}>
+      <h3><i style={{ background: positionColor(colors, label) }} />{label}</h3>
+      <div className="stepper">
+        <button aria-label="One percent less" disabled={value <= 0} onClick={() => set(value - 1)}>−</button>
+        <label>
+          <input id="weight" inputMode="decimal" aria-label={`${label} weight in percent`} value={draft ?? String(+value.toFixed(2))}
+            onFocus={(e) => e.target.select()} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+            onKeyDown={(e) => { if (e.key === 'Enter') commit() }} />
+          <span>%</span>
+        </label>
+        <button aria-label="One percent more" disabled={value >= 100} onClick={() => set(value + 1)}>+</button>
+      </div>
+      <label className="check">
+        <input id="balance" type="checkbox" checked={balance} onChange={(e) => setBalance(e.target.checked)} />
+        Adjust the others to keep 100%
+      </label>
+      <label className="field">
+        <span>{position.url ? 'Hedged to (only for currency-hedged ETFs)' : 'Currency'}</span>
+        <input id="position-currency" value={position.currency ?? ''} maxLength={3} placeholder={position.url ? 'Not hedged' : 'EUR'}
+          onChange={(e) => onChange(positions.map((p, i) => (i === index ? { ...p, currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, '') || undefined } : p)))} />
+      </label>
+      <div className="card-foot">
+        <button onClick={remove}>Remove</button>
+        {position.url && <a href={position.url} target="_blank" rel="noreferrer">Fund page</a>}
+      </div>
+    </Card>
   )
 }
 
-/** Keeps what's being typed ("12.") until it is a number again. */
-function WeightInput({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  return (
-    <span className="weight">
-      <input inputMode="decimal" aria-label={`${label} weight in percent`} value={draft ?? String(value)}
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => {
-          setDraft(e.target.value)
-          const number = Number(e.target.value.replace(',', '.'))
-          if (e.target.value.trim() && number >= 0 && number <= 1000) onChange(number)
-        }}
-        onBlur={() => setDraft(null)} />%
-    </span>
-  )
-}
-
-function AddPosition({ onAdd }: { onAdd: (position: Position) => void }) {
-  const [kind, setKind] = useState<'etf' | 'other' | null>(null)
+export function AddCard({ onAdd, onClose }: { onAdd: (position: Position) => void; onClose: () => void }) {
+  const [kind, setKind] = useState<'etf' | 'other'>('etf')
   const [error, setError] = useState('')
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -100,33 +110,29 @@ function AddPosition({ onAdd }: { onAdd: (position: Position) => void }) {
     } else {
       onAdd({ name: text('name'), asset_class: text('asset_class'), weight: 0.05 })
     }
-    setKind(null)
-    setError('')
+    onClose()
   }
 
-  if (!kind) {
-    return (
-      <div className="add">
-        <button onClick={() => setKind('etf')}>Add an ETF</button>
-        <button onClick={() => setKind('other')}>Add another asset</button>
-      </div>
-    )
-  }
   return (
-    <form className="add-form" onSubmit={submit}>
-      {kind === 'etf' ? (
-        <label className="field"><span>ETF page address</span><input id="add-url" name="url" type="url" required autoFocus placeholder="https://www.blackrock.com/…" /></label>
-      ) : (
-        <>
-          <label className="field"><span>Name</span><input id="add-name" name="name" required autoFocus placeholder="Savings account" /></label>
-          <label className="field"><span>Type</span><select id="add-type" name="asset_class">{ASSET_CLASSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-        </>
-      )}
-      {error && <p className="alert" role="alert">{error}</p>}
-      <div className="add">
-        <button className="primary">Add at 5%</button>
-        <button type="button" onClick={() => { setKind(null); setError('') }}>Cancel</button>
+    <Card label="Add a holding" className="drop" onClose={onClose}>
+      <h3>Add a holding</h3>
+      <div className="switch" role="group" aria-label="Kind of holding">
+        <button aria-pressed={kind === 'etf'} onClick={() => { setKind('etf'); setError('') }}>ETF</button>
+        <button aria-pressed={kind === 'other'} onClick={() => { setKind('other'); setError('') }}>Something else</button>
       </div>
-    </form>
+      <form onSubmit={submit}>
+        {kind === 'etf' ? (
+          <label className="field"><span>Address of the ETF’s page</span><input key="url" id="add-url" name="url" type="url" required autoFocus placeholder="https://www.blackrock.com/…" /></label>
+        ) : (
+          <>
+            <label className="field"><span>Name</span><input key="name" id="add-name" name="name" required autoFocus placeholder="Savings account" /></label>
+            <label className="field"><span>Type</span><select id="add-type" name="asset_class">{ASSET_CLASSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          </>
+        )}
+        {error && <p className="alert" role="alert">{error}</p>}
+        <button className="primary">Add at 5%</button>
+        <p className="note">The others shrink to make room.</p>
+      </form>
+    </Card>
   )
 }

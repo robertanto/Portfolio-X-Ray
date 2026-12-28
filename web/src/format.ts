@@ -1,18 +1,27 @@
 export const percent = (value: number, digits = 1) => `${(value * 100).toFixed(digits)}%`
 
+/** Without a trailing ".0", e.g. "12.5%" but "29%" */
+export const shortPercent = (value: number) => percent(value).replace('.0%', '%')
+
 /** Signed percentage points, e.g. "+2.4" */
 export const points = (change: number) => {
   const text = (change * 100).toFixed(1)
   return text === '0.0' || text === '-0.0' ? '0.0' : `${change > 0 ? '+' : '−'}${text.replace('-', '')}`
 }
 
-/** The API's labels come from the fund files; this one is still Italian there. */
-export const display = (label: string) => (label === 'Liquidità' ? 'Cash' : label)
-
-/** Without a trailing ".0", e.g. "12.5%" but "29%" */
-export const shortPercent = (value: number) => percent(value).replace('.0%', '%')
-
 export const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+
+/** The API's labels come from the fund files; these are the ones worth rewording. */
+export const display = (label: string) => ({ Liquidità: 'Cash', 'Liquidità e/o derivati': 'Cash and derivatives', unknown: 'Unknown' })[label] ?? label
+
+const ACRONYMS = new Set(['ASML', 'HSBC', 'TSMC', 'LVMH', 'KLA', 'SAP', 'AMD', 'IBM', 'UBS', 'AXA', 'BNP', 'ABB', 'RTX', 'GSK', 'BHP', 'NEC', 'SMC', 'CSX', 'CME', 'ING', 'BP', 'GE', 'SE', 'AG', 'SA', 'NV', 'TJX', 'UPS'])
+
+/** "NVIDIA CORP" -> "Nvidia": fund files shout, and carry the legal form */
+export const company = (name: string) => {
+  const words = name.replace(/\s+(INC|CORP|CORPORATION|PLC|LTD|LIMITED|& CO|CO)\.?(-[A-Z])?(?=\s|$)/gi, '').replace(/\s+(CLASS|CL)\s+/gi, ' ').split(' ')
+  if (/[a-z]/.test(name)) return words.join(' ')
+  return words.map((w) => (w.length < 2 || ACRONYMS.has(w) || /\d|&/.test(w) ? w : w[0] + w.slice(1).toLowerCase())).join(' ')
+}
 
 /** Colour slot of each position name */
 export type Colors = Record<string, number>

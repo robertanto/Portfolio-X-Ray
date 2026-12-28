@@ -15,16 +15,16 @@
     -   **Bond Maturity** (Time-to-maturity distribution across your bond holdings)
     -   **Single Stock Exposure** (See your overlap in Apple, Microsoft, etc.)
 -   **Fund Overlap**: See how much your equity funds duplicate each other, and which funds any stock, country or sector exposure comes from.
--   **Web App**: A React interface that traces each position through to countries, currencies, asset classes and sectors, on desktop and phone-sized screens, light or dark. The original Streamlit dashboard is still included.
+-   **Web App**: A React interface that draws your portfolio as one bar you can drag, flowing into the countries, currencies, asset classes and sectors behind it, with a world map and a map of your largest companies. Works on desktop and phone-sized screens. The original Streamlit dashboard is still included.
 -   **Live Sandbox**: Edit your portfolio composition directly in the dashboard to simulate changes without modifying your config file. Save variants as named scenarios (stored in `data/scenarios`).
 -   **Before / After**: Compare what you're trying with your saved portfolio or any saved scenario, by asset class, country, currency, sector or stock.
 -   **Visible Data Problems**: The dashboard warns when a fund fails to load or refresh, its data is over 30 days old, or its holdings don't add up to about 100%.
 -   **Benchmark**: See where your equities are over- or underweight against MSCI World, MSCI ACWI or any supported ETF, plus your active share.
 -   **Smart Caching**: Saves downloaded files locally to `data/raw` to avoid repeated downloads and speed up loading.
 
-**Compared with a benchmark**
+**Companies, compared with a benchmark**
 
-<img src="./assets/web_compare.png" style="max-width:800px; width:100%">
+<img src="./assets/web_companies.png" style="max-width:800px; width:100%">
 
 *Screenshots use the example `portfolio.yaml`, which exists to show the app and is not a suggestion of what to hold.*
 
@@ -99,9 +99,10 @@ python api.py
 
 Then open http://localhost:8000. Only your own computer can reach it: there are no accounts, so don't expose it to a network.
 
--   **Positions**: Change weights, add or remove ETFs and other assets. Results update as you go, and your portfolio file is never changed. Use **Save as a scenario** to keep a variant.
--   **What's inside your funds**: Point at a fund or a country to trace it.
--   **Bars**: Click one to see which funds it comes from.
+-   **Change the mix**: Drag a line between two holdings to move money from one to the other (or select the line and use the arrow keys). The picture follows as you drag.
+-   **Edit a holding**: Select it to type an exact weight, set its currency hedge or remove it. The others adjust to keep 100% unless you turn that off. **Undo** takes back any change.
+-   **Keep a variant**: Your portfolio file is never changed. Use **Save as a scenario**.
+-   **Trace money**: Point at a holding or a country to follow it. Select a company or a bar to see which funds it comes from.
 -   **Compare with**: Your starting portfolio, a benchmark or a saved scenario. Any ETF can be a benchmark: save it alone as a scenario at 100%.
 -   **Refresh data**: Downloads every fund again. If that fails, the previous copy is kept and you'll see a warning.
 

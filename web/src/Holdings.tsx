@@ -43,7 +43,7 @@ export function Holdings({ positions }: { positions: Position[] }) {
                 {data.rows.map((h, i) => (
                   <tr key={offset + i}>
                     <td>{h.name}</td><td>{percent(h.weight, 3)}</td><td>{h.fund}</td><td>{display(h.asset_class)}</td>
-                    <td>{h.sector ?? '–'}</td><td>{h.country ?? '–'}</td><td>{h.currency ?? '–'}</td>
+                    <td>{h.sector ? display(h.sector) : '–'}</td><td>{h.country ?? '–'}</td><td>{h.currency ?? '–'}</td>
                   </tr>
                 ))}
               </tbody>

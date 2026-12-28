@@ -185,7 +185,8 @@ COUNTRY_TRANSLATION = {
     "macao": "Macau", "andorra": "Andorra", "unione europea": "Supranational",
     "ecuador": "Ecuador", "azerbaijan": "Azerbaijan", "bahrein": "Bahrain",
     "gabon": "Gabon", "mauritius": "Mauritius", "giordania": "Jordan",
-    "guernsey": "Guernsey", "jersey": "Jersey",
+    "guernsey": "Guernsey", "jersey": "Jersey", "turchia": "Turkey", "egitto": "Egypt",
+    "islanda": "Iceland",
     "trinidad e tobago": "Trinidad and Tobago", "unknown": "Unknown", "-": "Unknown",
 }
 

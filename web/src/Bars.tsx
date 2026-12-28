@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Entry } from './api'
-import { display, percent, points, positionColor, type Colors } from './format'
+import { company, display, percent, points, positionColor, type Colors } from './format'
 
 type Props = {
   title: string
@@ -11,10 +11,11 @@ type Props = {
   comparedWith: string | null
   top?: number
   empty: string
+  companies?: boolean
 }
 
 /** Ranked bars. A tick marks the compared portfolio; a row opens to show which funds it comes from. */
-export function Bars({ title, note, entries, colors, comparedWith, top = 10, empty }: Props) {
+export function Bars({ title, note, entries, colors, comparedWith, top = 10, empty, companies }: Props) {
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const rows = all ? entries : entries.slice(0, top)
@@ -34,7 +35,7 @@ export function Bars({ title, note, entries, colors, comparedWith, top = 10, emp
           return (
             <li key={e.label}>
               <button aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : e.label)}>
-                <span className="bar-label" title={display(e.label)}>{display(e.label)}</span>
+                <span className="bar-label" title={display(e.label)}>{companies ? company(e.label) : display(e.label)}</span>
                 <span className="bar-track">
                   <span className="bar" style={{ width: width(e.weight) }} />
                   {reference !== null && <span className="tick" style={{ left: width(reference) }} />}

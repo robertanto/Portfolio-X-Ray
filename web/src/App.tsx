@@ -1,32 +1,39 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { analyze, getScenario, getStart, saveScenario, type Analysis, type Position, type Start } from './api'
 import { Bars } from './Bars'
-import { Editor } from './Editor'
-import { Flow } from './Flow'
+import { Companies } from './Companies'
+import { AddCard, Card, PositionCard } from './Editor'
 import { assignColors, day, percent, type Colors } from './format'
 import { Holdings } from './Holdings'
 import { Overlap } from './Overlap'
-
-const TABS = ['Overview', 'Equities', 'Bonds', 'Funds', 'Holdings'] as const
-type Tab = (typeof TABS)[number]
+import { Portfolio } from './Portfolio'
+import { scaleTo100, toWeight, totalOf } from './weights'
+import { World } from './World'
 
 /** What the portfolio is compared with; the name is shown, the positions are analysed. */
 type Comparison = { id: string; name: string; positions: Position[] }
+type Result = { analysis: Analysis; positions: Position[] }
+
+const SECTIONS = [['world', 'World'], ['companies', 'Companies'], ['money', 'Assets and currencies'], ['bonds', 'Bonds'], ['funds', 'Funds'], ['holdings', 'All holdings']]
+const NO_EQUITY = 'There are no equities in this portfolio.'
+const NO_BONDS = 'There are no bonds in this portfolio.'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export function App() {
   const [start, setStart] = useState<Start | null>(null)
   const [positions, setPositions] = useState<Position[]>([])
+  const [past, setPast] = useState<Position[][]>([])
   const [scenarios, setScenarios] = useState<string[]>([])
   const [comparison, setComparison] = useState<Comparison | null>(null)
-  const [analysis, setAnalysis] = useState<Analysis | null>(null)
+  const [result, setResult] = useState<Result | null>(null)
   const [names, setNames] = useState<Record<string, string>>({})
   const [colors, setColors] = useState<Colors>({})
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
-  const [tab, setTab] = useState<Tab>('Overview')
   const [attempt, setAttempt] = useState(0)
+  const [selected, setSelected] = useState<number | null>(null)
+  const [panel, setPanel] = useState<'add' | 'save' | null>(null)
   const refresh = useRef(false)
 
   useEffect(() => {
@@ -44,21 +51,19 @@ export function App() {
     if (!start) return
     const controller = new AbortController()
     setBusy(true)
-    // Wait for a pause, so dragging a slider asks once
+    // Wait for a pause, so a drag asks once
     const timer = setTimeout(() => {
       analyze({ positions, reference: comparison?.positions ?? null, refresh: refresh.current }, controller.signal)
-        .then((result) => {
-          refresh.current = false
-          setAnalysis(result)
-          setColors((old) => assignColors(old, result.labels))
-          setNames((old) => ({ ...old, ...Object.fromEntries(positions.map((p, i) => [p.url ?? '', result.labels[i]])) }))
+        .then((analysis) => {
+          setResult({ analysis, positions })
+          setColors((old) => assignColors(old, analysis.labels))
+          setNames((old) => ({ ...old, ...Object.fromEntries(positions.map((p, i) => [p.url ?? '', analysis.labels[i]])) }))
           setError('')
-          setBusy(false)
         })
-        .catch((e) => {
+        .catch((e) => { if (!controller.signal.aborted) setError(message(e)) })
+        .finally(() => {
           if (controller.signal.aborted) return
           refresh.current = false
-          setError(message(e))
           setBusy(false)
         })
     }, 300)
@@ -70,77 +75,76 @@ export function App() {
     [positions, names],
   )
 
+  const change = (next: Position[], step = true) => {
+    if (step) setPast((old) => [...old.slice(-49), positions])
+    setPositions(next)
+  }
+  const undo = () => {
+    setSelected(null)
+    setPositions(past[past.length - 1])
+    setPast(past.slice(0, -1))
+  }
+
   const compareWith = async (id: string) => {
     if (!start) return
-    const [kind, name] = [id.slice(0, 2), id.slice(2)]
+    const name = id.slice(2)
     try {
       if (!id) setComparison(null)
       else if (id === 'start') setComparison({ id, name: 'Starting portfolio', positions: start.positions })
-      else if (kind === 'b:') setComparison({ id, name, positions: start.benchmarks[name] })
+      else if (id.startsWith('b:')) setComparison({ id, name, positions: start.benchmarks[name] })
       else setComparison({ id, name, positions: await getScenario(name) })
     } catch (e) {
       setError(message(e))
     }
   }
-
   const open = async (id: string) => {
     try {
-      setPositions(id === 'start' ? start!.positions : await getScenario(id.slice(2)))
+      const next = id === 'start' ? start!.positions : await getScenario(id.slice(2))
+      setSelected(null)
+      change(next)
     } catch (e) {
       setError(message(e))
     }
   }
+  const add = (position: Position) => {
+    // Make room, so the total stays where it was
+    change([...positions.map((p) => ({ ...p, weight: toWeight(p.weight * 100 * (1 - position.weight)) })), position])
+  }
 
   const retry = () => { setError(''); setBusy(true); setAttempt((n) => n + 1) }
+  const total = totalOf(positions)
+  const analysis = result?.analysis
 
   return (
-    <div className="app">
-      <header>
-        <h1>Portfolio X-Ray</h1>
-        <div className="tools">
-          <label className="inline">
-            <span>Compare with</span>
-            <select id="compare" value={comparison?.id ?? ''} onChange={(e) => compareWith(e.target.value)} disabled={!start}>
-              <option value="">Nothing</option>
-              <option value="start">Starting portfolio</option>
-              <optgroup label="Benchmarks">
-                {Object.keys(start?.benchmarks ?? {}).map((n) => <option key={n} value={`b:${n}`}>{n}</option>)}
-              </optgroup>
-              {scenarios.length > 0 && (
-                <optgroup label="Saved scenarios">
-                  {scenarios.map((n) => <option key={n} value={`s:${n}`}>{n}</option>)}
+    <>
+      <div className="film">
+        <header>
+          <h1>Portfolio X-Ray</h1>
+          <div className="tools">
+            <label className="inline">
+              <span>Compare with</span>
+              <select id="compare" value={comparison?.id ?? ''} onChange={(e) => compareWith(e.target.value)} disabled={!start}>
+                <option value="">Nothing</option>
+                <option value="start">Starting portfolio</option>
+                <optgroup label="Benchmarks">
+                  {Object.keys(start?.benchmarks ?? {}).map((n) => <option key={n} value={`b:${n}`}>{n}</option>)}
                 </optgroup>
-              )}
-            </select>
-          </label>
-          <button disabled={busy || !start} title="Download the latest holdings from the fund providers"
-            onClick={() => { refresh.current = true; retry() }}>
-            {busy && refresh.current ? 'Refreshing…' : 'Refresh data'}
-          </button>
-          <ThemeButton />
-        </div>
-      </header>
+                {scenarios.length > 0 && (
+                  <optgroup label="Saved scenarios">
+                    {scenarios.map((n) => <option key={n} value={`s:${n}`}>{n}</option>)}
+                  </optgroup>
+                )}
+              </select>
+            </label>
+            <button disabled={busy || !start} title="Download the latest holdings from the fund providers"
+              onClick={() => { refresh.current = true; retry() }}>
+              {busy && refresh.current ? 'Refreshing…' : 'Refresh data'}
+            </button>
+            <ThemeButton />
+          </div>
+        </header>
 
-      <div className="layout">
-        <aside aria-label="Your portfolio">
-          <h2>Positions</h2>
-          {start && (
-            <>
-              <label className="field">
-                <span>Open</span>
-                <select id="open" value="" onChange={(e) => open(e.target.value)}>
-                  <option value="" disabled>Choose a portfolio…</option>
-                  <option value="start">Starting portfolio ({start.file})</option>
-                  {scenarios.map((n) => <option key={n} value={`s:${n}`}>{n}</option>)}
-                </select>
-              </label>
-              <Editor positions={positions} labels={labels} colors={colors} onChange={setPositions} />
-              <SaveScenario positions={positions} onSaved={setScenarios} />
-            </>
-          )}
-        </aside>
-
-        <main aria-busy={busy}>
+        <main className="stage" aria-busy={busy}>
           {error && (
             <div className="alert" role="alert">
               <p>{error}</p>
@@ -153,27 +157,55 @@ export function App() {
               <ul>{analysis.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
             </div>
           )}
-          {!analysis && !error && <p className="empty">Reading your funds’ holdings. The first time can take a minute.</p>}
-          {analysis && (
-            <div className="results" data-busy={busy}>
-              <Flow analysis={analysis} colors={colors} />
-              <nav className="tabs" aria-label="Details">
-                {TABS.map((t) => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}
-              </nav>
-              <Details tab={tab} analysis={analysis} colors={colors} positions={positions} comparedWith={comparison?.name ?? null} />
-            </div>
+          {!analysis && !error && <p className="waiting" role="status">Reading your funds’ holdings. The first time can take a minute.</p>}
+
+          {start && result && analysis && (
+            <>
+              <Portfolio analysis={analysis} analysed={result.positions} positions={positions} labels={labels} colors={colors}
+                comparedWith={comparison?.name ?? null} selected={selected} onSelect={setSelected} onChange={change}>
+                {selected !== null && positions[selected] && (
+                  <PositionCard key={selected} positions={positions} index={selected} label={labels[selected]} colors={colors} onChange={change} onClose={() => setSelected(null)} />
+                )}
+              </Portfolio>
+              <div className="actions">
+                <div className="opens">
+                  <button data-opens-card className="primary" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? null : 'add')}>Add a holding</button>
+                  {panel === 'add' && <AddCard onAdd={add} onClose={() => setPanel(null)} />}
+                </div>
+                <button disabled={past.length === 0} onClick={undo}>Undo</button>
+                <label>
+                  <span className="sr">Open a portfolio</span>
+                  <select id="open" value="" onChange={(e) => open(e.target.value)}>
+                    <option value="" disabled>Open…</option>
+                    <option value="start">Starting portfolio ({start.file})</option>
+                    {scenarios.map((n) => <option key={n} value={`s:${n}`}>{n}</option>)}
+                  </select>
+                </label>
+                <div className="opens">
+                  <button data-opens-card aria-expanded={panel === 'save'} onClick={() => setPanel(panel === 'save' ? null : 'save')}>Save as a scenario</button>
+                  {panel === 'save' && <SaveCard positions={positions} onSaved={setScenarios} onClose={() => setPanel(null)} />}
+                </div>
+                {positions.length > 0 && total !== 100 && (
+                  <p className="off" role="status">
+                    {total < 100 ? `${+(100 - total).toFixed(2)}% isn’t assigned` : `${+(total - 100).toFixed(2)}% too much`}
+                    {total > 0 && <button onClick={() => change(scaleTo100(positions))}>Scale to 100%</button>}
+                  </p>
+                )}
+              </div>
+            </>
           )}
         </main>
       </div>
-    </div>
+      {analysis && <Details analysis={analysis} busy={busy} positions={positions} colors={colors} comparedWith={comparison?.name ?? null} />}
+    </>
   )
 }
 
-function Details({ tab, analysis, colors, positions, comparedWith }: {
-  tab: Tab
+function Details({ analysis, busy, positions, colors, comparedWith }: {
   analysis: Analysis
-  colors: Colors
+  busy: boolean
   positions: Position[]
+  colors: Colors
   comparedWith: string | null
 }) {
   const b = analysis.breakdowns
@@ -182,75 +214,93 @@ function Details({ tab, analysis, colors, positions, comparedWith }: {
     <p className="compare-key">
       <span><i className="bar-key" />Your portfolio</span>
       <span><i className="tick-key" />{comparedWith}</span>
-      <span>Last column: difference in percentage points</span>
+      <span>Last column: difference in points</span>
     </p>
   )
 
-  if (tab === 'Holdings') return <Holdings positions={positions} />
-  if (tab === 'Overview') {
-    return (
-      <>
+  return (
+    <div className="details" data-busy={busy}>
+      <nav className="sections" aria-label="Sections">
+        {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+      </nav>
+
+      <section id="world" className="band film">
+        <h2>Where in the world</h2>
         {key}
-        <div className="columns">
+        <div className="map-and-list">
+          <World entries={b.country} comparedWith={comparedWith} />
+          <Bars title="Countries" entries={b.country} top={9} empty="No country data." {...shared} />
+        </div>
+      </section>
+
+      <section id="companies" className="band">
+        <h2>The companies you own</h2>
+        <p className="lead">
+          Equities are <b>{percent(analysis.equity)}</b> of the portfolio, and this section shows shares of that part.
+          {comparedWith && analysis.active_share !== null && <> Your stocks differ from {comparedWith} by <b>{percent(analysis.active_share, 0)}</b> (0% is identical, 100% has nothing in common).</>}
+        </p>
+        {b.stock.length > 0 ? <Companies entries={b.stock} {...shared} /> : <p className="empty">{NO_EQUITY}</p>}
+        {b.stock.length > 0 && (
+          <>
+            {key}
+            <div className="columns">
+              <Bars title="Largest holdings" entries={b.stock} companies empty={NO_EQUITY} {...shared} />
+              <Bars title="Sectors" entries={b.equity_sector} top={12} empty={NO_EQUITY} {...shared} />
+              <Bars title="Countries" entries={b.equity_country} empty={NO_EQUITY} {...shared} />
+            </div>
+          </>
+        )}
+      </section>
+
+      <section id="money" className="band tint">
+        <h2>Assets and currencies</h2>
+        {key}
+        <div className="columns two">
           <Bars title="Asset classes" entries={b.asset_class} empty="Nothing to show yet." {...shared} />
           <Bars title="Currencies" note="After hedging, where you’ve set it." entries={b.currency} empty="No currency data." {...shared} />
-          <Bars title="Countries" entries={b.country} empty="No country data." {...shared} />
         </div>
-      </>
-    )
-  }
-  if (tab === 'Equities') {
-    return (
-      <>
-        <p className="lead">
-          Equities are <b>{percent(analysis.equity)}</b> of the portfolio. Everything here is a share of that part.
-          {comparedWith && analysis.active_share !== null && <> Your stocks differ from {comparedWith} by <b>{percent(analysis.active_share, 0)}</b> (active share: 0% is identical, 100% shares nothing).</>}
-        </p>
-        {key}
-        <div className="columns">
-          <Bars title="Largest stocks" note="Added up across all your funds." entries={b.stock} top={15} empty="There are no equities in this portfolio." {...shared} />
-          <Bars title="Sectors" entries={b.equity_sector} top={15} empty="There are no equities in this portfolio." {...shared} />
-          <Bars title="Countries" entries={b.equity_country} top={15} empty="There are no equities in this portfolio." {...shared} />
-        </div>
-      </>
-    )
-  }
-  if (tab === 'Bonds') {
-    return (
-      <>
-        <p className="lead">Bonds are <b>{percent(analysis.bond)}</b> of the portfolio. Everything here is a share of that part.</p>
-        {key}
-        <div className="columns">
-          <Bars title="Types" note="“Unknown” means the provider doesn’t say." entries={b.bond_type} empty="There are no bonds in this portfolio." {...shared} />
-          <Bars title="Maturities" note="“N/A” means the provider doesn’t say." entries={b.bond_maturity} empty="There are no bonds in this portfolio." {...shared} />
-          <Bars title="Countries" entries={b.bond_country} empty="There are no bonds in this portfolio." {...shared} />
-        </div>
-      </>
-    )
-  }
-  return (
-    <div className="stacked">
-      <section>
-        <h3>Overlap between equity funds</h3>
-        <p className="note">How much of each pair is the same stocks at the same weight. 100% means identical.</p>
-        <Overlap overlap={analysis.overlap} />
       </section>
-      <section>
-        <h3>Data freshness</h3>
-        <ul className="freshness">
-          {analysis.sources.map((s) => (
-            <li key={s.fund}><span>{s.fund}</span><span>{s.downloaded ? day(s.downloaded) : 'Not available'}</span></li>
-          ))}
-        </ul>
+
+      <section id="bonds" className="band">
+        <h2>Inside your bonds</h2>
+        <p className="lead">Bonds are <b>{percent(analysis.bond)}</b> of the portfolio, and this section shows shares of that part.</p>
+        {b.bond_type.length > 0 && (
+          <>
+            {key}
+            <div className="columns">
+              <Bars title="Types" note="“Unknown”: the provider doesn’t say." entries={b.bond_type} empty={NO_BONDS} {...shared} />
+              <Bars title="Maturities" note="“N/A”: the provider doesn’t say." entries={b.bond_maturity} empty={NO_BONDS} {...shared} />
+              <Bars title="Countries" entries={b.bond_country} empty={NO_BONDS} {...shared} />
+            </div>
+          </>
+        )}
+      </section>
+
+      <section id="funds" className="band tint">
+        <h2>Do your funds repeat each other?</h2>
+        <p className="lead">How much of each pair of equity funds is the same stocks at the same weight. 100% means identical.</p>
+        <div className="map-and-list">
+          <Overlap overlap={analysis.overlap} />
+          <div>
+            <h3>Data from</h3>
+            <ul className="freshness">
+              {analysis.sources.map((s) => <li key={s.fund}><span>{s.fund}</span><span>{s.downloaded ? day(s.downloaded) : 'Not available'}</span></li>)}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="holdings" className="band">
+        <h2>All holdings</h2>
+        <Holdings positions={positions} />
       </section>
     </div>
   )
 }
 
-function SaveScenario({ positions, onSaved }: { positions: Position[]; onSaved: (names: string[]) => void }) {
+function SaveCard({ positions, onSaved, onClose }: { positions: Position[]; onSaved: (names: string[]) => void; onClose: () => void }) {
   const [name, setName] = useState('')
   const [status, setStatus] = useState<{ text: string; failed: boolean } | null>(null)
-
   const save = async (event: FormEvent) => {
     event.preventDefault()
     try {
@@ -262,16 +312,18 @@ function SaveScenario({ positions, onSaved }: { positions: Position[]; onSaved: 
       setStatus({ text: message(e), failed: true })
     }
   }
-
   return (
-    <form className="save" onSubmit={save}>
-      <label className="field">
-        <span>Save as a scenario</span>
-        <input id="scenario-name" value={name} onChange={(e) => { setName(e.target.value); setStatus(null) }} placeholder="Less US" required />
-      </label>
-      <button>Save</button>
-      {status && <p className={status.failed ? 'alert' : 'note'} role="status">{status.text}</p>}
-    </form>
+    <Card label="Save as a scenario" className="drop" onClose={onClose}>
+      <h3>Save as a scenario</h3>
+      <form onSubmit={save}>
+        <label className="field">
+          <span>Name</span>
+          <input id="scenario-name" autoFocus value={name} onChange={(e) => { setName(e.target.value); setStatus(null) }} placeholder="Less US" required />
+        </label>
+        <button className="primary">Save</button>
+        {status && <p className={status.failed ? 'alert' : 'note'} role="status">{status.text}</p>}
+      </form>
+    </Card>
   )
 }
 
@@ -282,5 +334,5 @@ function ThemeButton() {
     root.dataset.theme = current === 'dark' ? 'light' : 'dark'
     localStorage.setItem('theme', root.dataset.theme)
   }
-  return <button onClick={toggle}>Switch theme</button>
+  return <button title="Light or dark for the lower half of the page" onClick={toggle}>Switch theme</button>
 }
