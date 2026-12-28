@@ -182,7 +182,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .companies { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px 40px; margin-bottom: 44px; }
 .tiles { position: relative; }
 .tiles button { position: absolute; display: flex; flex-direction: column; align-items: flex-start; min-height: 0; padding: 8px 8px 12px; border: 0; border-radius: 2px; background: #12384c; color: #f0f9fd; text-align: left; overflow: hidden; line-height: 1.1; }
-.tiles button:hover:not(:disabled) { background: #1a4b64; }
+.tiles button:hover:not([aria-pressed='true']) { background: #1a4b64; }
 .tiles button[aria-pressed='true'] { background: #dff3fc; color: #08151d; }
 .tiles .name { max-width: 100%; font-weight: 650; font-stretch: 105%; }
 .tiles .share { margin-top: 5px; font-size: 14px; font-variant-numeric: tabular-nums; }
