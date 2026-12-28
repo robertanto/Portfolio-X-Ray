@@ -4,8 +4,6 @@ beautifulsoup4
 pyyaml
 lxml
 openpyxl
-streamlit
-plotly
 fastapi
 uvicorn
 httpx

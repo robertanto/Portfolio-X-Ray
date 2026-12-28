@@ -21,11 +21,6 @@ backlog.md
 
 *.xlsx
 
---- Streamlit ---
-
-.streamlit/secrets.toml
-.streamlit/config.toml
-
 --- IDE & OS ---
 
 .vscode/

@@ -6,7 +6,7 @@ import pytest
 
 sys.path.append(str(Path(__file__).parent.parent))
 
-from analysis import compare_exposure, exposure_by_fund, fund_overlap
+from analysis import active_share, breakdown, fund_overlap
 
 
 def holdings(*rows):
@@ -36,46 +36,58 @@ def test_overlap_without_equity_funds_is_empty():
     assert fund_overlap(HOLDINGS, []).empty
 
 
-def test_exposure_by_fund_adds_up_and_is_sorted():
-    parts = exposure_by_fund(HOLDINGS, "stock", "APPLE")
-    assert list(parts["fund"]) == ["Big", "Small"]
-    assert list(parts["weight"]) == pytest.approx([0.30, 0.05])
-
-
-def test_sector_exposure_only_counts_equities():
-    mixed = pd.concat([HOLDINGS, holdings(("Bonds", None, "Bond", "Italy", "IT", 0.5))])
-    assert exposure_by_fund(mixed, "sector", "IT")["weight"].sum() == pytest.approx(0.36)
-
-
 def side(*rows):
-    """Rows of (ticker, name, asset_class, country, weight)"""
-    df = pd.DataFrame(rows, columns=["ticker", "name", "asset_class", "country", "weight"])
-    return df.assign(stock=df["name"], sector="IT")
+    """Rows of (fund, ticker, name, asset_class, country, sector, weight)"""
+    df = pd.DataFrame(rows, columns=["fund", "ticker", "name", "asset_class", "country", "sector", "weight"])
+    return df.assign(stock=df["name"], years_to_maturity=None)
 
 
-BEFORE = side(("AAPL", "APPLE INC", "Equity", "United States", 0.6), ("B", "BUND", "Bond", "Germany", 0.4))
-AFTER = side(("AAPL", "APPLE", "Equity", "United States", 0.3), ("SAP", "SAP", "Equity", "Germany", 0.7))
+BEFORE = side(
+    ("World", "AAPL", "APPLE INC", "Equity", "United States", "IT", 0.6),
+    ("Bunds", "B", "BUND", "Bond", "Germany", "IT", 0.4),  # a bond's "sector" is its type
+)
+AFTER = side(
+    ("World", "AAPL", "APPLE", "Equity", "United States", "IT", 0.2),
+    ("Tech", "AAPL", "APPLE", "Equity", "United States", "IT", 0.1),
+    ("World", "SAP", "SAP", "Equity", "Germany", "IT", 0.7),
+)
 
 
-def test_compare_shows_biggest_change_first_including_new_and_removed():
-    table = compare_exposure(BEFORE, AFTER, "asset_class").set_index("asset_class")
-    assert list(table.columns) == ["before", "after", "change"]
-    assert table.loc["Bond"].tolist() == pytest.approx([0.4, 0.0, -0.4])
-    assert table.loc["Equity"].tolist() == pytest.approx([0.6, 1.0, 0.4])
-    assert compare_exposure(BEFORE, AFTER, "stock")["change"].abs().is_monotonic_decreasing
+def by_label(entries):
+    return {e["label"]: e for e in entries}
 
 
-def test_compare_matches_stocks_spelled_differently_on_each_side():
-    table = compare_exposure(BEFORE, AFTER, "stock").set_index("stock")
-    assert len(table) == 2
-    assert table.loc["APPLE INC", "change"] == pytest.approx(-0.3)
+def test_breakdown_adds_up_by_fund_and_is_sorted():
+    entries = breakdown(AFTER, "stock")
+    assert [e["label"] for e in entries] == ["SAP", "APPLE"]
+    assert by_label(entries)["APPLE"]["funds"] == pytest.approx({"World": 0.2, "Tech": 0.1})
 
 
-def test_compare_equity_only_rescales_each_side():
-    table = compare_exposure(BEFORE, AFTER, "country", equity_only=True).set_index("country")
-    assert table.loc["United States", "before"] == pytest.approx(1.0)
-    assert table["after"].sum() == pytest.approx(1.0)
+def test_sector_breakdown_only_counts_equities():
+    entries = breakdown(BEFORE, "equity_sector")
+    assert entries[0]["funds"] == pytest.approx({"World": 1.0})
 
 
-def test_comparing_a_portfolio_with_itself_shows_no_change():
-    assert (compare_exposure(BEFORE, BEFORE, "country")["change"] == 0).all()
+def test_breakdown_includes_what_only_one_side_has():
+    entries = by_label(breakdown(AFTER, "asset_class", BEFORE))
+    assert (entries["Bond"]["weight"], entries["Bond"]["reference"]) == pytest.approx((0.0, 0.4))
+    assert (entries["Equity"]["weight"], entries["Equity"]["reference"]) == pytest.approx((1.0, 0.6))
+
+
+def test_breakdown_matches_stocks_spelled_differently_on_each_side():
+    entries = breakdown(AFTER, "stock", BEFORE)
+    assert len(entries) == 2
+    apple = next(e for e in entries if "APPLE" in e["label"])
+    assert (apple["weight"], apple["reference"]) == pytest.approx((0.3, 1.0))
+
+
+def test_equity_breakdown_rescales_each_side():
+    entries = by_label(breakdown(AFTER, "equity_country", BEFORE))
+    assert entries["United States"]["reference"] == pytest.approx(1.0)
+    assert sum(e["weight"] for e in entries.values()) == pytest.approx(1.0)
+
+
+def test_active_share():
+    assert active_share(AFTER, BEFORE) == pytest.approx(0.7)
+    assert active_share(BEFORE, BEFORE) == pytest.approx(0.0)
+    assert active_share(BEFORE, BEFORE[BEFORE["asset_class"] == "Bond"]) is None

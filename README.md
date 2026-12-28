@@ -1,6 +1,6 @@
 # Portfolio X-Ray 📊
 
-**Portfolio X-Ray** is a Python-based tool designed to analyze investment portfolios with a specific focus on looking through **ETFs** (currently **iShares**, **Amundi**, and **Xtrackers**; see [Supported providers](#-supported-providers)). It scrapes/queries the underlying holdings for each ETF provider, aggregates them with your manual assets (Crypto, Cash, etc.), and provides a deep-dive interactive dashboard.
+**Portfolio X-Ray** is a Python-based tool designed to analyze investment portfolios with a specific focus on looking through **ETFs** (currently **iShares**, **Amundi**, and **Xtrackers**; see [Supported providers](#-supported-providers)). It scrapes/queries the underlying holdings for each ETF provider, aggregates them with your manual assets (Crypto, Cash, etc.), and shows the result in an interactive web app.
 
 <img src="./assets/web.png" style="max-width:800px; width:100%">
 
@@ -15,10 +15,10 @@
     -   **Bond Maturity** (Time-to-maturity distribution across your bond holdings)
     -   **Single Stock Exposure** (See your overlap in Apple, Microsoft, etc.)
 -   **Fund Overlap**: See how much your equity funds duplicate each other, and which funds any stock, country or sector exposure comes from.
--   **Web App**: A React interface that draws your portfolio as one bar you can drag, flowing into the countries, currencies, asset classes and sectors behind it, with a world map and a map of your largest companies. Works on desktop and phone-sized screens. The original Streamlit dashboard is still included.
--   **Live Sandbox**: Edit your portfolio composition directly in the dashboard to simulate changes without modifying your config file. Save variants as named scenarios (stored in `data/scenarios`).
+-   **Web App**: A React interface that draws your portfolio as one bar you can drag, flowing into the countries, currencies, asset classes and sectors behind it, with a world map and a map of your largest companies. Works on desktop and phone-sized screens.
+-   **Live Sandbox**: Edit your portfolio composition directly in the app to simulate changes without modifying your config file. Save variants as named scenarios (stored in `data/scenarios`).
 -   **Before / After**: Compare what you're trying with your saved portfolio or any saved scenario, by asset class, country, currency, sector or stock.
--   **Visible Data Problems**: The dashboard warns when a fund fails to load or refresh, its data is over 30 days old, or its holdings don't add up to about 100%.
+-   **Visible Data Problems**: The app warns when a fund fails to load or refresh, its data is over 30 days old, or its holdings don't add up to about 100%.
 -   **Benchmark**: See where your equities are over- or underweight against MSCI World, MSCI ACWI or any supported ETF, plus your active share.
 -   **Smart Caching**: Saves downloaded files locally to `data/raw` to avoid repeated downloads and speed up loading.
 
@@ -45,9 +45,8 @@ Synthetic (swap) ETFs, such as the Amundi S&P 500 in the example, publish the ba
 
 -   **`web/`**: The web app (React, TypeScript, Vite).
 -   **`api.py`**: The local HTTP API the web app uses. It also serves the built app.
--   **`dashboard.py`**: The original Streamlit dashboard.
--   **`portfolio_manager.py`**: The core logic. Fetches holdings per provider, applies portfolio weights, and aggregates the data.
--   **`analysis.py`**: Fund overlap, per-fund breakdowns and comparisons, computed from the combined holdings.
+-   **`portfolio_manager.py`**: The core logic. Fetches holdings per provider, applies portfolio weights, and combines them into one list.
+-   **`analysis.py`**: Breakdowns, comparisons, fund overlap and active share, computed from the combined holdings.
 -   **`scenarios.py`**: Saves and loads named portfolio variants.
 -   **`providers/`**: Plug-and-play ETF providers. Each provider (e.g. `ishares.py`, `amundi.py`, `vanguard.py`, `xtrackers.py`) implements downloading and parsing for one ETF issuer; `factory.py` picks the right provider based on the URL. Add a new issuer by dropping in a new provider class and registering it in the factory. `taxonomy.py` normalizes sector/asset-class/country labels across providers (each uses a different language and/or classification scheme) so holdings merge reliably instead of showing up as duplicate categories. Providers are only added here if they can supply real per-holding sector/country data - a provider whose API can't expose that (UBS, Invesco) was deliberately left out rather than have its holdings silently show up as "Unknown" in those breakdowns.
 -   **`portfolio.yaml`**: The example portfolio.
@@ -62,7 +61,7 @@ Synthetic (swap) ETFs, such as the Amundi S&P 500 in the example, publish the ba
     ```bash
     pip install -r requirements.txt
     ```
-3.  **Build the web app** (needs [Node.js](https://nodejs.org) 22.12 or newer; skip this if you only want the Streamlit dashboard):
+3.  **Build the web app** (needs [Node.js](https://nodejs.org) 22.12 or newer):
     ```bash
     cd web
     npm install
@@ -108,24 +107,12 @@ Then open http://localhost:8000. Only your own computer can reach it: there are 
 
 To work on the web app itself, keep `python api.py` running and start `npm run dev` in `web/`.
 
-### Streamlit dashboard
-
-```bash
-python -m streamlit run dashboard.py
-```
-
-<img src="./assets/global.png" style="max-width:600px; width:100%">
-
-Open **"Edit Portfolio Composition"** to change weights or add assets, then click **"🚀 Update Analysis"**.
-
-<img src="./assets/portfolio_editing.png" style="max-width:600px; width:100%">
-
 ## ⚠️ Disclaimer
 
 This tool relies on provider-specific website structures and internal APIs, which are not officially documented and may change without notice:
 -   **iShares**: relies on the HTML structure of the iShares Italy website (`ISharesProvider`) to locate the holdings CSV.
 -   **Amundi**: relies on an internal, undocumented ProductAPI endpoint (`AmundiProvider`) used by the Amundi ETF website's own composition export feature.
--   **Vanguard**: `VanguardProvider` relies on an internal, undocumented GraphQL endpoint. The site's firewall currently refuses it, so new downloads fail with a warning in the dashboard.
+-   **Vanguard**: `VanguardProvider` relies on an internal, undocumented GraphQL endpoint. The site's firewall currently refuses it, so new downloads fail with a warning in the app.
 -   **Xtrackers**: relies on an undocumented, unauthenticated static XLSX export endpoint (`XtrackersProvider`, `etf.dws.com/etfdata/export/...`) whose column layout may change without notice. Note that this export has no per-holding bond maturity date, so Xtrackers bond funds won't contribute to the Bond Maturity breakdown.
 
 **Not supported**: UBS and Invesco were evaluated but dropped - their APIs expose no per-holding sector or country data for any fund, so every holding from them would show up as "Unknown" in those breakdowns. Rather than blend in silently-incomplete data, those two sources were left out entirely.

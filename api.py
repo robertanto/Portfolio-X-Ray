@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from analysis import BREAKDOWNS, breakdown, compare_exposure, fund_overlap
+from analysis import BREAKDOWNS, active_share, breakdown, fund_overlap
 from portfolio_manager import PortfolioManager, is_bond_class, is_equity_class
 from providers.factory import ProviderFactory
 from scenarios import list_scenarios, load_scenario, portfolio_file, save_scenario
@@ -101,10 +101,9 @@ def _run(positions: List[Position], refresh: bool = False) -> Result:
         if key not in _results:
             manager = PortfolioManager(config)
             manager.fetch_and_process(skip_download=not refresh)
-            views = manager.get_aggregated_views()
             if len(_results) >= 30:  # every edited weight is a new entry
                 _results.pop(next(iter(_results)))
-            _results[key] = Result(views.get("all_holdings", pd.DataFrame()), manager.issues, manager.sources,
+            _results[key] = Result(manager.all_holdings(), manager.issues, manager.sources,
                                    manager.position_labels())
         return _results[key]
 
@@ -138,11 +137,6 @@ def analyze(request: AnalyzeRequest):
     breakdowns = {name: breakdown(holdings, name, other) for name in BREAKDOWNS}
     breakdowns["stock"] = breakdowns["stock"][:MAX_STOCKS]
 
-    active_share = None
-    if other is not None and is_equity_class(other["asset_class"]).any() and breakdowns["stock"]:
-        changes = compare_exposure(other, holdings, "stock", equity_only=True)["change"]
-        active_share = float(changes.abs().sum() / 2)
-
     overlap = fund_overlap(holdings, [s["fund"] for s in result.sources])
     weight = holdings["weight"]
     return {
@@ -152,7 +146,7 @@ def analyze(request: AnalyzeRequest):
         "total": float(weight.sum()),
         "equity": float(weight[is_equity_class(holdings["asset_class"])].sum()),
         "bond": float(weight[is_bond_class(holdings["asset_class"])].sum()),
-        "active_share": active_share,
+        "active_share": None if other is None else active_share(holdings, other),
         "breakdowns": breakdowns,
         "overlap": {"funds": list(overlap.columns), "matrix": overlap.values.tolist()},
         "holdings_count": len(holdings),

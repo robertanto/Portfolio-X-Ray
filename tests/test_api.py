@@ -91,6 +91,21 @@ def test_failed_fund_is_reported_not_hidden(client):
     assert "40.0%" in result["issues"][0]
 
 
+def test_failed_comparison_is_reported_and_leaves_the_portfolio_alone(client):
+    broken = {"url": "https://www.ishares.com/products/3/broken", "weight": 1.0}
+    result = analyze(client, [FUND, GOLD], reference=[broken])
+    assert len(result["issues"]) == 1
+    assert result["issues"][0].startswith("Comparison: ") and "503" in result["issues"][0]
+    assert result["total"] == pytest.approx(0.7)
+    assert result["active_share"] is None
+
+
+def test_manual_bond_without_any_fund(client):
+    """No fund supplies maturities here, which used to crash the bond breakdown"""
+    result = analyze(client, [{"name": "BTP", "asset_class": "Bond", "weight": 1.0}])
+    assert entry(result, "bond_maturity", "N/A")["weight"] == pytest.approx(1.0)
+
+
 @pytest.mark.parametrize("positions", [[], [{**FUND, "weight": 0}]])
 def test_nothing_to_analyze(client, positions):
     result = analyze(client, positions)

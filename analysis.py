@@ -1,4 +1,4 @@
-"""Questions asked of the combined holdings (PortfolioManager's "all_holdings" view)."""
+"""Questions asked of the combined holdings (PortfolioManager.all_holdings)."""
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -31,41 +31,18 @@ def fund_overlap(holdings: pd.DataFrame, funds: List[str]) -> pd.DataFrame:
     )
 
 
-def exposure_by_fund(holdings: pd.DataFrame, dimension: str, value: str) -> pd.DataFrame:
-    """Which positions an exposure comes from, as shares of the whole portfolio."""
-    matching = holdings[holdings[dimension] == value]
-    if dimension == "sector":  # a bond's "sector" is its type, not an industry
-        matching = matching[is_equity_class(matching["asset_class"])]
-    return (
-        matching.groupby("fund")["weight"].sum().reset_index()
-        .query("weight != 0").sort_values("weight", ascending=False)
-    )
-
-
-def compare_exposure(before: pd.DataFrame, after: pd.DataFrame, dimension: str,
-                     equity_only: bool = False) -> pd.DataFrame:
+def active_share(holdings: pd.DataFrame, reference: pd.DataFrame) -> Optional[float]:
     """
-    Weight of each country/sector/stock/... in two sets of holdings, biggest change first.
-    Stocks and sectors always look at equities only. With equity_only, weights are shares
-    of each side's equity instead of the whole portfolio.
+    How much the equity parts differ, stock by stock: 0.0 means identical, 1.0 nothing in
+    common. None if either side has no equities.
     """
-    both = pd.concat({"before": before, "after": after}, names=["side"]).reset_index(level="side")
-    both = both.reset_index(drop=True)
-    if equity_only or dimension in ("stock", "sector"):
-        both = both[is_equity_class(both["asset_class"])].copy()
-    if equity_only:
-        both["weight"] = both["weight"] / both.groupby("side")["weight"].transform("sum")
-    if dimension == "stock":
-        # Each side picked its own spelling for display, so match them up again
-        both["stock"] = both.groupby(_stock_keys(both))["name"].transform("first")
-
-    result = (
-        both.groupby([dimension, "side"])["weight"].sum().unstack("side")
-        .reindex(columns=["before", "after"]).fillna(0.0)
-    )
-    result["change"] = result["after"] - result["before"]
-    result = result.sort_values("change", key=abs, ascending=False)
-    return result.rename_axis(columns=None).reset_index()
+    sides = {"now": _scoped(holdings, "equity"), "reference": _scoped(reference, "equity")}
+    if any(side.empty for side in sides.values()):
+        return None
+    both = pd.concat(sides, names=["side"]).reset_index(level="side").reset_index(drop=True)
+    # Each side picked its own spelling for display, so match them up again
+    weights = both.groupby([_stock_keys(both), "side"])["weight"].sum().unstack("side", fill_value=0.0)
+    return float((weights["now"] - weights["reference"]).abs().sum() / 2)
 
 
 # Name -> (holdings column, which part of the portfolio it describes). Equity and bond

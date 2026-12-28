@@ -265,7 +265,7 @@ class PortfolioManager:
                 f"{downloaded_at:%d %b %Y}. ({refresh_error})"
             )
         elif downloaded_at and (age := (datetime.now() - downloaded_at).days) > STALE_AFTER_DAYS:
-            self.issues.append(f"{label} data is {age} days old. Use \"Refresh Data\" to update it.")
+            self.issues.append(f"{label} data is {age} days old. Use \"Refresh data\" to update it.")
 
         total = df["weight"].sum()
         if abs(total - 1) > WEIGHT_SUM_TOLERANCE:
@@ -273,68 +273,24 @@ class PortfolioManager:
                 f"{label} holdings add up to {total:.1%} instead of 100%, so its exposures are distorted."
             )
 
-    def get_aggregated_views(self) -> Dict[str, pd.DataFrame]:
+    def all_holdings(self) -> pd.DataFrame:
+        """
+        Every holding, largest first, plus a "stock" column that names each equity the same
+        way in every fund. analysis.py answers questions about the result.
+        """
         if self.holdings.empty:
-            return {}
-            
+            return pd.DataFrame()
+
         df = self.holdings.copy()
-        
-        def group_sort(dataframe, group_cols):
-            return dataframe.groupby(group_cols)["weight"].sum().reset_index().sort_values("weight", ascending=False)
-
-        # --- FIX: Use na=False to treat NaNs as False instead of crashing ---
-        
-        # 1. Equity Logic
-        equities = df[is_equity_class(df["asset_class"])].copy()
-
-        if not equities.empty:
-            equities["weight_norm"] = equities["weight"] / equities["weight"].sum()
-        else:
-            equities["weight_norm"] = 0
-
-        # 2. Bond Logic
-        bonds = df[is_bond_class(df["asset_class"])].copy()
-        
-        if not bonds.empty:
-            bonds["weight_norm"] = bonds["weight"] / bonds["weight"].sum()
-        else:
-             bonds["weight_norm"] = 0
-
-        # 3. Bond Time-to-Maturity Distribution
-        # "years_to_maturity" may be entirely absent if no fetched provider supplied it
-        # (e.g. manual-assets-only portfolios)
-        if "years_to_maturity" not in bonds.columns:
-            bonds["years_to_maturity"] = pd.NA
-        bonds["maturity_bucket"] = bonds["years_to_maturity"].apply(_bucket_maturity) if not bonds.empty else pd.Series(dtype=object)
-        bond_by_maturity = bonds.groupby("maturity_bucket")["weight_norm"].sum().reset_index()
-        bond_by_maturity["_order"] = bond_by_maturity["maturity_bucket"].map(MATURITY_BUCKET_ORDER.index)
-        bond_by_maturity = bond_by_maturity.sort_values("_order").drop(columns="_order")
-
-        # ... (Rest of the function remains the same) ...
+        # Absent when no fund supplied them, e.g. with manual assets only
+        for column in ("sector", "country", "currency", "years_to_maturity"):
+            if column not in df.columns:
+                df[column] = None
 
         # The same stock is spelled differently across funds and providers; group on a
         # normalized key and keep one of the original spellings for display.
+        df["stock"] = None
+        equities = df[is_equity_class(df["asset_class"])]
         if not equities.empty:
-            equities["stock"] = equities.groupby(_stock_keys(equities))["name"].transform("first")
-            df["stock"] = equities["stock"]
-            equity_by_stock = (
-                equities.groupby("stock")["weight_norm"].sum()
-                .rename_axis("name").reset_index()
-                .sort_values("weight_norm", ascending=False)
-            )
-        else:
-            df["stock"] = None
-            equity_by_stock = pd.DataFrame(columns=["name", "weight_norm"])
-
-        return {
-            "global_by_asset": group_sort(df, "asset_class"),
-            "global_by_country": group_sort(df, "country"),
-            "global_by_currency": group_sort(df, "currency") if "currency" in df.columns else pd.DataFrame(),
-            "equity_by_stock": equity_by_stock,
-            "equity_by_sector": equities.groupby("sector")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
-            "equity_by_country": equities.groupby("country")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
-            "bond_by_type": bonds.groupby("sector")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
-            "bond_by_country": bonds.groupby("country")["weight_norm"].sum().reset_index().sort_values("weight_norm", ascending=False),
-            "bond_by_maturity": bond_by_maturity,
-            "all_holdings": df.sort_values("weight", ascending=False)
-        }
+            df["stock"] = equities.groupby(_stock_keys(equities))["name"].transform("first")
+        return df.sort_values("weight", ascending=False)
