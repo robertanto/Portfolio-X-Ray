@@ -256,3 +256,22 @@ def test_currency_view_covers_hedged_funds_and_manual_assets(mock_provider_facto
     manager.fetch_and_process()
     view = manager.get_aggregated_views()["global_by_currency"].set_index("currency")["weight"]
     assert view.to_dict() == pytest.approx({"USD": 0.2, "JPY": 0.2, "EUR": 0.4, NO_CURRENCY: 0.1, "Unknown": 0.1})
+
+@pytest.mark.parametrize("one, other", [
+    ("ELI LILLY", "ELI LILLY & CO"),
+    ("VISA CLASS A", "VISA INC-CLASS A SHARES"),
+    ("CROWDSTRIKE HOLDINGS CLASS A", "CROWDSTRIKE HOLDINGS INC - A"),
+    ("AMPHENOL CORP CLASS A", "Amphenol Corp"),
+    ("TEXAS INSTRUMENT", "TEXAS INSTRUMENTS  COM USD1"),
+    ("PROLOGIS REIT", "PROLOGIS INC"),
+])
+def test_provider_spellings_of_one_stock_are_merged(one, other):
+    assert len(_stock_view([("T1", one, "United States", 0.5), ("T2", other, "United States", 0.5)])) == 1
+
+def test_name_without_class_is_not_guessed_when_there_are_several():
+    view = _stock_view([
+        ("GOOGL", "ALPHABET INC CLASS A", "United States", 0.4),
+        ("GOOG", "ALPHABET INC-CL C", "United States", 0.3),
+        ("X", "ALPHABET INC", "United States", 0.3),
+    ])
+    assert len(view) == 3

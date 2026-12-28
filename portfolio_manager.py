@@ -3,7 +3,7 @@ import pandas as pd
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import List, Dict
+from typing import Dict, List, Tuple
 from providers.factory import ProviderFactory
 from providers.taxonomy import normalize_currency
 
@@ -56,29 +56,41 @@ STALE_AFTER_DAYS = 30
 
 NO_CURRENCY = "No currency (gold, crypto)"
 
-_LEGAL_WORDS = {
-    "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY",
-    "LTD", "LIMITED", "PLC", "NV", "SA", "AG", "SE", "SPA",
+# Words that providers add or drop freely around the same company's name
+_FILLER_WORDS = {
+    "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY", "COS", "COMPANIES",
+    "LTD", "LIMITED", "PLC", "NV", "SA", "AG", "SE", "SPA", "AND", "&", "REIT", "COM", "SHARES",
 }
 _NO_TICKER = {"", "-", "UNKNOWN", "NAN", "NONE"}
 
 
-def _stock_name_key(name: str) -> str:
+def _split_stock_name(name: str) -> Tuple[str, str]:
     """
-    "APPLE INC", "Apple Inc." and "APPLE" -> "APPLE". Share classes stay distinct.
-    The first word is always kept, so a name can't be reduced to nothing.
+    Company name without filler words, and share class if any:
+    "VISA INC-CLASS A SHARES" -> ("VISA", "A"), "Texas Instruments  COM USD1" -> ("TEXAS INSTRUMENT", "").
     """
     words = re.sub(r"[^\w&]+", " ", str(name).upper().replace("'", "")).split()
-    words = ["CLASS" if w == "CL" else w for w in words]
-    return " ".join(words[:1] + [w for w in words[1:] if w not in _LEGAL_WORDS])
+    if len(words) > 1 and words[0] == "THE":
+        words = words[1:]
+    # The first word always stays, so a name can't be reduced to nothing
+    words = words[:1] + [w for w in words[1:] if w not in _FILLER_WORDS and not re.fullmatch(r"USD[\d_]*", w)]
+
+    share_class = ""
+    if len(words) > 1 and re.fullmatch(r"[A-C]", words[-1]):
+        share_class = words.pop()
+        if len(words) > 1 and words[-1] in ("CLASS", "CL"):
+            words.pop()
+    words = [w[:-1] if len(w) > 4 and w.endswith("S") and not w.endswith("SS") else w for w in words]
+    return " ".join(words), share_class
 
 
 def _stock_keys(equities: pd.DataFrame) -> pd.Series:
     """
     One group id per stock. Two holdings are the same stock if they share any of:
       - the exact name (any country: providers disagree on e.g. Linde, US or Ireland)
-      - the name minus legal suffixes, in the same country (EQT Corp in the US and
-        EQT AB in Sweden are different companies)
+      - the name minus filler words, in the same country (EQT Corp in the US and EQT AB
+        in Sweden are different companies). Share classes stay apart if the company has
+        several (Alphabet A and C); with only one, a name that omits it is the same stock
       - the ticker, in the same country (truncated names; other providers give an
         ISIN or SEDOL here, which simply won't match)
     """
@@ -92,12 +104,20 @@ def _stock_keys(equities: pd.DataFrame) -> pd.Series:
         return node
 
     columns = equities.reindex(columns=["name", "country", "ticker"]).fillna("").astype(str)
+    split_names = [_split_stock_name(name) for name in columns["name"]]
+    classes = {}
+    for (company, share_class), country in zip(split_names, columns["country"]):
+        if share_class:
+            classes.setdefault((company, country), set()).add(share_class)
+
     rows = []
-    for name, country, ticker in columns.itertuples(index=False):
+    for (name, country, ticker), (company, share_class) in zip(columns.itertuples(index=False), split_names):
         exact, ticker = name.strip().upper(), ticker.strip().upper()
         node = ("name", exact)
         rows.append(node)
-        links = [("key", _stock_name_key(name), country)]
+        if len(classes.get((company, country), ())) < 2:
+            share_class = ""
+        links = [("company", company, share_class, country)]
         if ticker not in _NO_TICKER and country not in ("", "Unknown"):
             links.append(("ticker", ticker, country))
         for link in links:
