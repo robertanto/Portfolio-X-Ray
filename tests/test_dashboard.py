@@ -144,3 +144,12 @@ def test_editor_total_is_not_rounded_to_two_decimals(app, weights, total, note):
     app.run()
     metric = next(m for m in app.metric if m.label == "Total Weight")
     assert (metric.value, metric.delta) == (total, note)
+
+
+def test_private_portfolio_file_takes_precedence(app):
+    Path("portfolio.yaml").write_text("- {name: Example, asset_class: Other, weight: 1.0}\n", encoding="utf-8")
+    Path("portfolio.local.yaml").write_text("- {name: Mine, asset_class: Other, weight: 1.0}\n", encoding="utf-8")
+    del app.session_state["portfolio_config"]
+    app.run()
+    assert not app.exception
+    assert app.session_state["portfolio_config"][0]["name"] == "Mine"

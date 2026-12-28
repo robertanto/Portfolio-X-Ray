@@ -38,3 +38,7 @@ Thumbs.db
 
 .github_token
 .git-credentials
+
+# --- Your own portfolio (portfolio.yaml is the public example) ---
+
+portfolio.local.yaml
