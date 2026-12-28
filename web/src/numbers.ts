@@ -53,3 +53,50 @@ export function fundamentals(positions: Position[], market: Market): Fundamental
     atLeast: known.length < funds.length,
   }
 }
+
+// --- Expected returns
+
+export type Assumptions = { inflation: number; own: Record<string, number> }
+export const DEFAULTS: Assumptions = { inflation: 0.02, own: {} }
+
+export type Step = { label: string; value: number }
+/** An estimate per year before inflation, and the sum it comes from */
+export type Estimate = { value: number; steps: Step[]; note: string; own: boolean }
+
+/**
+ * A rough guess at the return over ten years or more, from what is known today:
+ * equities earn their profits (E/P, which rises with inflation), bonds their yield, cash its
+ * rate, and what produces nothing keeps up with inflation at best.
+ */
+export function estimate(key: string, market: Market, { inflation, own }: Assumptions): Estimate | null {
+  const asset = market.assets[key]
+  if (!asset) return null
+  const guess = suggest(asset, market, inflation)
+  if (own[key] !== undefined) return { value: own[key], steps: [], note: guess ? 'Your own number' : '', own: true }
+  return guess && { ...guess, value: sum(guess.steps.map((s) => s.value)), own: false }
+}
+
+function suggest(asset: Asset, market: Market, inflation: number): { steps: Step[]; note: string } | null {
+  const costs = asset.ter ? [{ label: 'costs', value: -asset.ter }] : []
+  const prices = { label: 'inflation', value: inflation }
+  if (asset.kind === 'equity') {
+    const pe = ratio(asset, market, 'pe')
+    const world = market.assets[market.world]?.pe
+    if (!pe || !world) return null
+    // Halfway to the world's: a fund at peak profits looks cheaper than it is
+    return { steps: [{ label: 'earnings yield', value: (1 / pe + 1 / world) / 2 }, prices, ...costs], note: '' }
+  }
+  if (asset.kind === 'bond') {
+    if (asset.yield !== null) return { steps: [{ label: 'yield to maturity', value: asset.yield }, ...costs], note: '' }
+    if (market.euro_yield === null) return null
+    return { steps: [{ label: 'euro government yield, 7 years', value: market.euro_yield }, ...costs], note: 'Its own yield isn’t published' }
+  }
+  if (asset.kind === 'cash') return market.cash_rate === null ? null : { steps: [{ label: 'euro cash rate', value: market.cash_rate }, ...costs], note: '' }
+  return { steps: [prices, ...costs], note: 'It earns nothing itself, so this is only a placeholder' }
+}
+
+/** The portfolio's estimate; positions without one are left out */
+export function expected(positions: Position[], market: Market, assumptions: Assumptions): number | null {
+  const parts = partsOf(positions, market).map((p) => ({ weight: p.weight, guess: estimate(p.key, market, assumptions) })).filter((p) => p.guess)
+  return parts.length ? sum(parts.map((p) => p.weight * p.guess!.value)) / sum(parts.map((p) => p.weight)) : null
+}

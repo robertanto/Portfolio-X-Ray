@@ -3,10 +3,11 @@ import { analyze, getMarket, getScenario, getStart, saveScenario, type Analysis,
 import { Bars } from './Bars'
 import { Companies } from './Companies'
 import { AddCard, Card, PositionCard } from './Editor'
+import { Expected, useAssumptions } from './Expected'
 import { assignColors, day, percent, type Colors } from './format'
 import type { Snapshot } from './flows'
 import { Holdings } from './Holdings'
-import { keyOf } from './numbers'
+import { keyOf, type Assumptions } from './numbers'
 import { Overlap } from './Overlap'
 import { Portfolio } from './Portfolio'
 import { Value, type NumbersProps, type Rival } from './Value'
@@ -18,7 +19,7 @@ type Comparison = { id: string; name: string; positions: Position[] }
 /** A step back also restores which portfolio changes are measured from. */
 type Step = { positions: Position[]; base: Position[] }
 
-const SECTIONS = [['world', 'World'], ['companies', 'Companies'], ['money', 'Assets and currencies'], ['bonds', 'Bonds'], ['value', 'Value and costs'], ['funds', 'Funds'], ['holdings', 'All holdings']]
+const SECTIONS = [['world', 'World'], ['companies', 'Companies'], ['money', 'Assets and currencies'], ['bonds', 'Bonds'], ['value', 'Value and costs'], ['expected', 'Expected return'], ['funds', 'Funds'], ['holdings', 'All holdings']]
 const NO_EQUITY = 'There are no equities in this portfolio.'
 const NO_BONDS = 'There are no bonds in this portfolio.'
 
@@ -45,6 +46,7 @@ export function App() {
   const [market, setMarket] = useState<Market | null>(null)
   const [marketError, setMarketError] = useState('')
   const refreshMarket = useRef(false)
+  const [assumptions, setAssumptions] = useAssumptions()
 
   useEffect(() => {
     if (start) return
@@ -247,12 +249,12 @@ export function App() {
         </main>
       </div>
       {analysis && <Details analysis={analysis} busy={busy} positions={positions} colors={colors} comparedWith={comparison?.name ?? null}
-        numbers={numbers} waiting={marketError || 'Reading price histories. The first time can take half a minute.'} />}
+        numbers={numbers} waiting={marketError || 'Reading price histories. The first time can take half a minute.'} assumptions={assumptions} onAssume={setAssumptions} />}
     </>
   )
 }
 
-function Details({ analysis, busy, positions, colors, comparedWith, numbers, waiting }: {
+function Details({ analysis, busy, positions, colors, comparedWith, numbers, waiting, assumptions, onAssume }: {
   analysis: Analysis
   busy: boolean
   positions: Position[]
@@ -261,6 +263,8 @@ function Details({ analysis, busy, positions, colors, comparedWith, numbers, wai
   numbers: NumbersProps | null
   /** Shown until the numbers are there */
   waiting: string
+  assumptions: Assumptions
+  onAssume: (next: Assumptions) => void
 }) {
   const missing = <p className="empty" role="status">{waiting}</p>
   const b = analysis.breakdowns
@@ -340,6 +344,11 @@ function Details({ analysis, busy, positions, colors, comparedWith, numbers, wai
       <section id="value" className="band tint">
         <h2>What you’re paying</h2>
         {numbers ? <Value {...numbers} /> : missing}
+      </section>
+
+      <section id="expected" className="band">
+        <h2>What you might earn</h2>
+        {numbers ? <Expected {...numbers} assumptions={assumptions} onAssume={onAssume} /> : missing}
       </section>
 
       <section id="funds" className="band">

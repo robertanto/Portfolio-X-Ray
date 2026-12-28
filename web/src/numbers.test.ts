@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Asset, Market, Position } from './api.ts'
-import { fundamentals, keyOf } from './numbers.ts'
+import { DEFAULTS, estimate, expected, fundamentals, keyOf } from './numbers.ts'
 
 const near = (a: number | null, b: number, within = 1e-9) => assert.ok(a !== null && Math.abs(a - b) < within, `${a} is not ${b}`)
 
@@ -48,4 +48,27 @@ test('unpublished facts are borrowed or left out, never counted as zero', () => 
   assert.equal(fundamentals(hold({ 'http/silent': 1 }), market).ter, null)
   near(fundamentals(hold({ 'http/bonds': 0.5, 'http/bonds2': 0.5 }), market).duration, 6)
   assert.equal(fundamentals(hold({ 'http/bonds': 1 }), market).pe, null)
+})
+
+test('estimates by kind of asset', () => {
+  const value = (key: string) => estimate(key, market, DEFAULTS)!.value
+  near(value('http/world'), 0.04 + 0.02 - 0.002)
+  near(value('http/cheap'), (0.1 + 0.04) / 2 + 0.02 - 0.004) // pulled halfway to the world's
+  near(value('http/bonds'), 0.04 - 0.001)
+  near(value('http/bonds2'), 0.036 - 0.001)
+  near(value('Gold|Commodity|'), 0.02)
+  near(value('Cash|Liquidità|EUR'), 0.027)
+})
+
+test('own numbers win, and the portfolio is their weighted average', () => {
+  const own = { inflation: 0.03, own: { 'Gold|Commodity|': 0.05 } }
+  near(estimate('Gold|Commodity|', market, own)!.value, 0.05)
+  near(expected(hold({ 'Gold|Commodity|': 1, 'http/bonds': 3 }), market, own), (0.05 + 3 * 0.039) / 4)
+})
+
+test('no estimate without what it is based on', () => {
+  const bare = { ...market, cash_rate: null, assets: { ...market.assets, 'http/world': asset({}) } }
+  assert.equal(estimate('Cash|Liquidità|EUR', bare, DEFAULTS), null)
+  assert.equal(estimate('http/cheap', bare, DEFAULTS), null)
+  assert.equal(expected(hold({ 'http/cheap': 1 }), bare, DEFAULTS), null)
 })

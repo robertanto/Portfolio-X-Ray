@@ -249,11 +249,18 @@ th { font-weight: 600; text-align: left; }
 .figures small { display: block; max-width: 34ch; color: var(--ink-2); font-size: 13.5px; font-weight: 400; line-height: 1.35; }
 .figures.by-fund { margin-top: 10px; }
 .figures.by-fund tbody :is(th, td) { font-weight: 450; }
+.figures.guesses { max-width: 1000px; }
+.figures.guesses tbody th { font-weight: 500; }
+.figures.guesses tbody :is(th, td) { vertical-align: middle; }
+.figures.guesses :is(th, td):nth-child(3) { padding-left: 32px; text-align: left; white-space: normal; color: var(--ink-2); }
 .named { display: inline-flex; align-items: baseline; gap: 9px; line-height: 1.25; }
 .named i { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 .notes { margin-top: 14px; color: var(--ink-2); font-size: 14.5px; }
 .notes p { max-width: 80ch; }
 .notes p + p { margin-top: 6px; }
+.percent-input { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.percent-input input:not([type='checkbox']) { width: 4.6em; padding: 4px 10px; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.plain, .plain:hover:not(:disabled) { min-height: 0; margin-left: 10px; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 1000px) {
   .side-by-side, .side-by-side.wide-left { grid-template-columns: minmax(0, 1fr); }
@@ -280,5 +287,10 @@ th { font-weight: 600; text-align: left; }
   .figures.by-fund :is(th, td) { padding-left: 9px; }
   .figures.by-fund :is(th, td):first-child { padding-left: 0; }
   .figures.by-fund thead th { font-size: 13px; }
+  /* The explanation goes under the name and the number */
+  .figures.guesses thead { display: none; }
+  .figures.guesses tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .figures.guesses tbody :is(th, td) { padding: 0; border: 0; }
+  .figures.guesses tbody td:nth-child(3) { grid-column: 1 / -1; padding: 2px 0 0; font-size: 14.5px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } html { scroll-behavior: auto; } }
