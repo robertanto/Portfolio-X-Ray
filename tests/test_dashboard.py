@@ -130,3 +130,17 @@ def test_benchmark_that_cannot_load_shows_a_warning(app):
         next(s for s in app.selectbox if s.label == "Benchmark").select_index(0).run()
     assert not app.exception
     assert any("Benchmark" in w.value and "503" in w.value for w in app.warning)
+
+
+@pytest.mark.parametrize("weights, total, note", [
+    ([0.125, 0.015], "0.14", "0.86 left"),
+    ([0.98, 0.015], "0.995", "0.005 left"),  # used to read "0.99" or "1.00"
+    ([0.1] * 10, "1", "Perfect"),            # adds up to 0.9999999999999999
+])
+def test_editor_total_is_not_rounded_to_two_decimals(app, weights, total, note):
+    app.session_state["portfolio_config"] = [
+        {"name": f"Asset {i}", "asset_class": "Other", "weight": w} for i, w in enumerate(weights)
+    ]
+    app.run()
+    metric = next(m for m in app.metric if m.label == "Total Weight")
+    assert (metric.value, metric.delta) == (total, note)

@@ -169,7 +169,7 @@ with st.expander("📝 **Edit Portfolio Composition** (Live Sandbox)", expanded=
     
     # Configure columns for the editor
     column_config = {
-        "weight": st.column_config.NumberColumn("Weight (0-1)", min_value=0.0, max_value=10.0, step=0.01, format="%.2f"),
+        "weight": st.column_config.NumberColumn("Weight (0-1)", min_value=0.0, max_value=10.0, step=0.0001),
         "url": st.column_config.TextColumn("ETF URL (iShares, Amundi, Vanguard, Xtrackers)", width="large", help="Leave empty for manual assets"),
         "name": st.column_config.TextColumn("Name (Manual)", help="Required only if URL is empty"),
         "asset_class": st.column_config.SelectboxColumn("Asset Class (Manual)", options=["Azionario", "Obbligazionario", "Crypto", "Commodity", "Liquidità", "Other"]),
@@ -186,7 +186,8 @@ with st.expander("📝 **Edit Portfolio Composition** (Live Sandbox)", expanded=
     # Recalculate Logic
     current_total_weight = edited_df["weight"].sum()
     c1, c2 = st.columns([3, 1])
-    c1.metric("Total Weight", f"{current_total_weight:.2f}", delta=f"{1.0 - current_total_weight:.2f} left" if current_total_weight != 1.0 else "Perfect", delta_color="off")
+    weight_left = round(1.0 - current_total_weight, 4)
+    c1.metric("Total Weight", f"{round(current_total_weight, 4):g}", delta=f"{weight_left:g} left" if weight_left else "Perfect", delta_color="off")
     
     if c2.button("🚀 Update Analysis", type="primary", use_container_width=True):
         # Convert back to config format and update session state
