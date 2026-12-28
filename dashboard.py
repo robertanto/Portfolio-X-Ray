@@ -3,9 +3,8 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import yaml
-from pathlib import Path
 from analysis import compare_exposure, exposure_by_fund, fund_overlap
-from scenarios import list_scenarios, load_scenario, save_scenario
+from scenarios import list_scenarios, load_scenario, portfolio_file, save_scenario
 from portfolio_manager import PortfolioManager, MATURITY_BUCKET_ORDER, is_equity_class, is_bond_class
 
 # --- Page Configuration ---
@@ -36,11 +35,7 @@ st.markdown("""
     """, unsafe_allow_html=True)
 
 # --- Session State Initialization ---
-# portfolio.local.yaml is git-ignored: your own portfolio goes there, so it is never
-# committed. portfolio.yaml is the public example.
-config_file = Path("portfolio.local.yaml")
-if not config_file.exists():
-    config_file = Path("portfolio.yaml")
+config_file = portfolio_file()
 if 'portfolio_config' not in st.session_state:
     if config_file.exists():
         with open(config_file, "r", encoding="utf-8") as f:

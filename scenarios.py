@@ -31,3 +31,12 @@ def save_scenario(name: str, config: List[Dict]) -> str:
 
 def load_scenario(name: str) -> List[Dict]:
     return yaml.safe_load(_path(name).read_text(encoding="utf-8"))
+
+
+def portfolio_file() -> Path:
+    """
+    The starting portfolio: your own portfolio.local.yaml (git-ignored, so it is never
+    committed) if it exists, otherwise the public example.
+    """
+    local = Path("portfolio.local.yaml")
+    return local if local.exists() else Path("portfolio.yaml")

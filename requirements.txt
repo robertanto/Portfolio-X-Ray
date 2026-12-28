@@ -6,3 +6,6 @@ lxml
 openpyxl
 streamlit
 plotly
+fastapi
+uvicorn
+httpx

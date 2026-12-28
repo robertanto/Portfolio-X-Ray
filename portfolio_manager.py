@@ -236,6 +236,10 @@ class PortfolioManager:
         else:
             self.holdings = pd.DataFrame()
 
+    def position_labels(self) -> List[str]:
+        """Display name of each position, in portfolio order. Matches the "fund" column."""
+        return [self._label(i["url"]) if "url" in i else i.get("name", "Unknown") for i in self.config]
+
     def _label(self, url: str) -> str:
         """Display name for a fund, numbered if two different URLs would share one."""
         if url not in self._labels:
