@@ -68,6 +68,7 @@ Synthetic (swap) ETFs, such as the Amundi S&P 500 in the example, publish the ba
 -   **`providers/`**: Plug-and-play ETF providers. Each provider (e.g. `ishares.py`, `amundi.py`, `vanguard.py`, `xtrackers.py`) implements downloading and parsing for one ETF issuer; `factory.py` picks the right provider based on the URL. Add a new issuer by dropping in a new provider class and registering it in the factory. `taxonomy.py` normalizes sector/asset-class/country labels across providers (each uses a different language and/or classification scheme) so holdings merge reliably instead of showing up as duplicate categories. Providers are only added here if they can supply real per-holding sector/country data - a provider whose API can't expose that (UBS, Invesco) was deliberately left out rather than have its holdings silently show up as "Unknown" in those breakdowns.
 -   **`portfolio.yaml`**: The example portfolio.
 -   **`portfolio.local.yaml`**: Your own portfolio (git-ignored, used instead of the example when it exists).
+-   **`demo/`**: Builds the demo, a version of the page that needs no server and only knows invented funds.
 -   **`requirements.txt`**: Python dependencies.
 -   **`data/`**: Directory where raw and processed CSV/JSON files are stored.
 
@@ -124,6 +125,18 @@ Then open http://localhost:8000. Only your own computer can reach it: there are 
 
 To work on the web app itself, keep `python api.py` running and start `npm run dev` in `web/`. Run the tests with `python -m pytest` and, in `web/`, `npm test`.
 
+### The demo
+
+`python demo/build.py` builds a copy of the app into `web/dist-demo` that any static web host can serve. The same Python code runs inside the visitor's browser, through [Pyodide](https://pyodide.org), which is loaded from the jsDelivr CDN.
+
+Every fund, company, price and rate in it is invented (`demo/invent.py`), because the providers' terms don't allow their data to be republished. Your own portfolio and downloaded data are never included. To try it on your computer:
+
+```bash
+python -m http.server 8010 --bind 127.0.0.1 --directory web/dist-demo
+```
+
+Then open http://localhost:8010.
+
 ## 🧮 How the figures are worked out
 
 -   **P/E and P/B** combine the funds' profits and book values, not their ratios. A fund that publishes none borrows the S&P 500's if it moves like it, otherwise MSCI World's, and is marked ≈. The published figures use the last twelve months and leave out companies that lost money.
@@ -140,6 +153,8 @@ To work on the web app itself, keep `python api.py` running and start `npm run d
 Gold prices come from the iShares Physical Gold ETC, Bitcoin's from Binance, exchange and interest rates from the European Central Bank. Those sites only see which data is asked for, never your weights.
 
 ## ⚠️ Disclaimer
+
+The providers' websites have terms of use. They generally limit their data to private, non-commercial use, and DWS (Xtrackers) asks for its consent even to download, except where the law allows it. Its site also asks automated programs to stay out of the folder the holdings are exported from. Read the terms before using this tool, and don't republish the data it downloads.
 
 This tool relies on provider-specific website structures and internal APIs, which are not officially documented and may change without notice:
 -   **iShares**: relies on the HTML structure of the iShares Italy website (`ISharesProvider`) to locate the holdings CSV.

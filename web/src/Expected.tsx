@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { WORLD_NAME } from './api'
 import { positionColor, shortPercent } from './format'
 import { DEFAULTS, estimate, expected, keyOf, type Assumptions, type Estimate } from './numbers'
 import type { NumbersProps } from './Value'
@@ -76,7 +77,7 @@ export function Expected({ market, positions, labels, colors, before, rival, ass
       </div>
       <div className="notes">
         <p>
-          Shares earn their profits: E/P, the inverse of P/E, is a rough return before inflation. It’s averaged with MSCI World’s,
+          Shares earn their profits: E/P, the inverse of P/E, is a rough return before inflation. It’s averaged with {WORLD_NAME}’s,
           because a fund at the peak of its profits looks cheaper than it is. Bonds earn their yield. Exchange rates are assumed not to move.
         </p>
         {unknown.length > 0 && <p>The total leaves out what has no estimate.</p>}

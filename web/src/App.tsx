@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { analyze, getMarket, getScenario, getStart, saveScenario, type Analysis, type Market, type Position, type Start } from './api'
+import { DEMO, analyze, getMarket, getScenario, getStart, saveScenario, type Analysis, type Market, type Position, type Start } from './api'
+import { Banner } from './Banner'
 import { Bars } from './Bars'
 import { Companies } from './Companies'
 import { AddCard, Card, PositionCard } from './Editor'
@@ -172,6 +173,7 @@ export function App() {
   return (
     <>
       <div className="film">
+        {DEMO && <Banner />}
         <header>
           <h1>Portfolio X-Ray</h1>
           <div className="tools">
@@ -190,10 +192,10 @@ export function App() {
                 )}
               </select>
             </label>
-            <button disabled={busy || !start} title="Download the latest holdings from the fund providers"
+            {!DEMO && <button disabled={busy || !start} title="Download the latest holdings from the fund providers"
               onClick={() => { refresh.current = refreshMarket.current = true; setBefore(null); retry() }}>
               {busy && refresh.current ? 'Refreshing…' : 'Refresh data'}
-            </button>
+            </button>}
             <ThemeButton />
           </div>
         </header>
@@ -211,7 +213,9 @@ export function App() {
               <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
             </div>
           )}
-          {!analysis && !error && <p className="waiting" role="status">Reading your funds’ holdings. The first time can take a minute.</p>}
+          {!analysis && !error && <p className="waiting" role="status">{DEMO
+            ? 'Starting the demo. The first visit downloads about 15 MB and can take half a minute.'
+            : 'Reading your funds’ holdings. The first time can take a minute.'}</p>}
 
           {start && result && analysis && (
             <>
@@ -225,7 +229,7 @@ export function App() {
               <div className="actions">
                 <div className="opens">
                   <button data-opens-card className="primary" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? null : 'add')}>Add a holding</button>
-                  {panel === 'add' && <AddCard onAdd={add} onClose={() => setPanel(null)} />}
+                  {panel === 'add' && <AddCard funds={start.funds?.filter((f) => !positions.some((p) => p.url === f.url))} onAdd={add} onClose={() => setPanel(null)} />}
                 </div>
                 <button disabled={past.length === 0} onClick={undo}>Undo</button>
                 <label>
@@ -284,6 +288,7 @@ function Details({ analysis, busy, positions, colors, comparedWith, numbers, wai
     <div className="details" data-busy={busy}>
       <nav className="sections" aria-label="Sections">
         {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+        {DEMO && <span className="invented">Invented data</span>}
       </nav>
 
       <section id="world" className="band film">
@@ -364,12 +369,12 @@ function Details({ analysis, busy, positions, colors, comparedWith, numbers, wai
         <p className="lead">How much of each pair of equity funds is the same stocks at the same weight. 100% means identical.</p>
         <div className="map-and-list">
           <Overlap overlap={analysis.overlap} />
-          <div>
+          {!DEMO && <div>
             <h3>Data from</h3>
             <ul className="freshness">
               {analysis.sources.map((s) => <li key={s.fund}><span>{s.fund}</span><span>{s.downloaded ? day(s.downloaded) : 'Not available'}</span></li>)}
             </ul>
-          </div>
+          </div>}
         </div>
       </section>
 

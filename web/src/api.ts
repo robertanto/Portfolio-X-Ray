@@ -1,3 +1,7 @@
+/** The page that runs without a server, on invented funds. See demo/build.py. */
+export const DEMO = import.meta.env.MODE === 'demo'
+export const WORLD_NAME = DEMO ? 'Sample World' : 'MSCI World'
+
 export type Position = {
   weight: number
   url?: string
@@ -70,6 +74,8 @@ export type Start = {
   positions: Position[]
   scenarios: string[]
   benchmarks: Record<string, Position[]>
+  /** In the demo, the funds there are to choose from */
+  funds?: { url: string; name: string; note: string }[]
 }
 
 export type Holding = {
@@ -84,6 +90,11 @@ export type Holding = {
 }
 
 async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  if (DEMO) {
+    const { status, data } = await (await import('./demo')).answer(path, body, signal)
+    if (status >= 400) throw new Error((data as { detail: string }).detail)
+    return data as T
+  }
   let response: Response
   try {
     response = await fetch(`/api/${path}`, {

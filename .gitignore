@@ -42,3 +42,4 @@ portfolio.local.yaml
 
 node_modules/
 web/dist/
+web/dist-demo/

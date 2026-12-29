@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import type { Position } from './api'
+import { DEMO, type Position, type Start } from './api'
 import { positionColor, type Colors } from './format'
 import { removeAt, setWeight, toPercent, type Balance } from './weights'
 
@@ -89,13 +89,18 @@ export function PositionCard({ positions, labels, index, colors, effect, onChang
       </label>
       <div className="card-foot">
         <button onClick={() => { onChange(removeAt(positions, index, balance)); onClose() }}>Remove</button>
-        {position.url && <a href={position.url} target="_blank" rel="noreferrer">Fund page</a>}
+        {position.url && !DEMO && <a href={position.url} target="_blank" rel="noreferrer">Fund page</a>}
       </div>
     </Card>
   )
 }
 
-export function AddCard({ onAdd, onClose }: { onAdd: (position: Position) => void; onClose: () => void }) {
+export function AddCard({ funds, onAdd, onClose }: {
+  /** Set in the demo: choose from these instead of giving an address */
+  funds?: Start['funds']
+  onAdd: (position: Position) => void
+  onClose: () => void
+}) {
   const [kind, setKind] = useState<'etf' | 'other'>('etf')
   const [error, setError] = useState('')
 
@@ -105,7 +110,7 @@ export function AddCard({ onAdd, onClose }: { onAdd: (position: Position) => voi
     const text = (name: string) => String(data.get(name) ?? '').trim()
     if (kind === 'etf') {
       const url = text('url')
-      if (!/^https:\/\/[^/]*(ishares\.com|blackrock\.com|amundietf|etf\.dws\.com|vanguard)/i.test(url)) {
+      if (!funds && !/^https:\/\/[^/]*(ishares\.com|blackrock\.com|amundietf|etf\.dws\.com|vanguard)/i.test(url)) {
         setError('Paste the address of the ETF’s page on the iShares, Amundi or Xtrackers site, starting with https://')
         return
       }
@@ -124,7 +129,11 @@ export function AddCard({ onAdd, onClose }: { onAdd: (position: Position) => voi
         <button aria-pressed={kind === 'other'} onClick={() => { setKind('other'); setError('') }}>Something else</button>
       </div>
       <form onSubmit={submit}>
-        {kind === 'etf' ? (
+        {kind === 'etf' && funds ? (
+          funds.length > 0
+            ? <label className="field"><span>Invented fund</span><select id="add-url" name="url">{funds.map((f) => <option key={f.url} value={f.url}>{f.name}: {f.note}</option>)}</select></label>
+            : <p>You already have all the demo’s funds.</p>
+        ) : kind === 'etf' ? (
           <label className="field"><span>Address of the ETF’s page</span><input key="url" id="add-url" name="url" type="url" required autoFocus placeholder="https://www.blackrock.com/…" /></label>
         ) : (
           <>
@@ -133,7 +142,7 @@ export function AddCard({ onAdd, onClose }: { onAdd: (position: Position) => voi
           </>
         )}
         {error && <p className="alert" role="alert">{error}</p>}
-        <button className="primary">Add at 5%</button>
+        <button className="primary" disabled={kind === 'etf' && funds?.length === 0}>Add at 5%</button>
         <p className="note">The others shrink to make room.</p>
       </form>
     </Card>

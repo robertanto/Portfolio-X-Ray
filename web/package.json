@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "test": "node --test src/",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && vite build --mode demo --base ./ --outDir dist-demo"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",

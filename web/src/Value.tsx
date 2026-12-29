@@ -1,4 +1,4 @@
-import type { Market, Position } from './api'
+import { DEMO, WORLD_NAME, type Market, type Position } from './api'
 import { positionColor, shortPercent, type Colors } from './format'
 import { fundamentals, keyOf, ratio, type Figure, type Fundamentals } from './numbers'
 
@@ -101,10 +101,10 @@ export function Value({ market, positions, labels, colors, before, rival }: Numb
             </table>
           </div>
           <div className="notes">
-            {borrowed.length > 0 && <p>≈ Not published, so borrowed from the index the fund follows, or from MSCI World.</p>}
+            {borrowed.length > 0 && <p>≈ Not published, so borrowed from the index the fund follows, or from {WORLD_NAME}.</p>}
             {noYield.length > 0 && <p>Bond figures leave out {list(noYield.map((f) => f.label))}: not published.</p>}
             {silent.length > 0 && <p>Costs leave out {list(silent.map((f) => f.label))}: not published.</p>}
-            <p>P/E uses the last twelve months and skips companies that lost money, so it flatters a bit.</p>
+            {!DEMO && <p>P/E uses the last twelve months and skips companies that lost money, so it flatters a bit.</p>}
           </div>
         </div>
       </div>
