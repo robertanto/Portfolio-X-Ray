@@ -2,6 +2,8 @@
 
 **Portfolio X-Ray** is a Python-based tool designed to analyze investment portfolios with a specific focus on looking through **ETFs** (currently **iShares**, **Amundi**, and **Xtrackers**; see [Supported providers](#-supported-providers)). It scrapes/queries the underlying holdings for each ETF provider, aggregates them with your manual assets (Crypto, Cash, etc.), and shows the result in an interactive web app.
 
+**[Try the demo in your browser](https://robertanto.github.io/Portfolio-X-Ray/)**, with invented funds and nothing to install.
+
 <img src="./assets/web.png" style="max-width:800px; width:100%">
 
 ## ✨ Features
@@ -127,7 +129,7 @@ To work on the web app itself, keep `python api.py` running and start `npm run d
 
 ### The demo
 
-`python demo/build.py` builds a copy of the app into `web/dist-demo` that any static web host can serve. The same Python code runs inside the visitor's browser, through [Pyodide](https://pyodide.org), which is loaded from the jsDelivr CDN.
+The [online demo](https://robertanto.github.io/Portfolio-X-Ray/) is tested, built and published by GitHub Actions on every push to `master` (`.github/workflows/demo.yml`). `python demo/build.py` builds the same copy of the app into `web/dist-demo` that any static web host can serve. The same Python code runs inside the visitor's browser, through [Pyodide](https://pyodide.org), which is loaded from the jsDelivr CDN.
 
 Every fund, company, price and rate in it is invented (`demo/invent.py`), because the providers' terms don't allow their data to be republished. Your own portfolio and downloaded data are never included. To try it on your computer:
 

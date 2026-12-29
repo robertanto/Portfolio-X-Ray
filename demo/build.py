@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "web" / "dist-demo"
-APP = ["api.py", "analysis.py", "market.py", "portfolio_manager.py", "scenarios.py", "providers/base.py", "providers/taxonomy.py"]
+APP = ["api.py", "analysis.py", "market.py", "portfolio_manager.py", "scenarios.py", "providers/__init__.py", "providers/base.py", "providers/taxonomy.py"]
 
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "demo"))
