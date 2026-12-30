@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { getHoldings, type Holding, type Position } from './api'
 import { display, percent } from './format'
+import { PHONE } from './touch'
 
-const PAGE = 50
+const PAGE = PHONE ? 20 : 50
 
 export function Holdings({ positions }: { positions: Position[] }) {
   const [search, setSearch] = useState('')
@@ -43,7 +44,7 @@ export function Holdings({ positions }: { positions: Position[] }) {
                 {data.rows.map((h, i) => (
                   <tr key={offset + i}>
                     <td>{h.name}</td><td>{percent(h.weight, 3)}</td><td>{h.fund}</td><td>{display(h.asset_class)}</td>
-                    <td>{h.sector ? display(h.sector) : '–'}</td><td>{h.country ?? '–'}</td><td>{h.currency ?? '–'}</td>
+                    {[h.sector && display(h.sector), h.country, h.currency].map((v, c) => <td key={c} className={v ? undefined : 'none'}>{v || '–'}</td>)}
                   </tr>
                 ))}
               </tbody>

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import type { Analysis, Position } from './api'
 import { buildFlows, exposures, spread, type Snapshot, type View } from './flows'
 import { company, display, points, positionColor, shortPercent, type Colors } from './format'
+import { recall, remember } from './storage'
+import { TOUCH } from './touch'
 import { moveBetween, toPercent } from './weights'
 
 const VIEWS: { name: View; label: string }[] = [
@@ -48,7 +50,7 @@ export function Portfolio({ analysis, analysed, positions, labels, colors, befor
   const [view, setView] = useState<View>('country')
   const [active, setActive] = useState<Active>(null)
   const [moving, setMoving] = useState<number | null>(null)
-  const [taught, setTaught] = useState(() => localStorage.getItem('dragged') === 'yes')
+  const [taught, setTaught] = useState(() => recall('dragged') === 'yes')
   const drag = useRef<{ from: number; start: Position[]; scale: number; moved: boolean } | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -59,9 +61,15 @@ export function Portfolio({ analysis, analysed, positions, labels, colors, befor
     return () => observer.disconnect()
   }, [])
 
+  useEffect(() => {
+    const press = (e: globalThis.PointerEvent) => { if (!(e.target as Element).closest('.tag.target')) setActive(null) }
+    addEventListener('pointerdown', press)
+    return () => removeEventListener('pointerdown', press)
+  }, [])
+
   const phone = width < 700
   const most = phone ? 7 : 9
-  const height = Math.max(phone ? 540 : 500, positions.length * (phone ? 52 : 42))
+  const height = Math.max(phone ? 540 : 500, positions.length * (phone ? 64 : 42))
   // Left to right: names, the portfolio bar, the flows, the exposure bar, names
   const names = phone ? Math.min(118, width * 0.32) : Math.min(290, width * 0.27)
   const bar = { x: names, width: phone ? 34 : 58 }
@@ -74,7 +82,7 @@ export function Portfolio({ analysis, analysed, positions, labels, colors, befor
   const was = useMemo(() => (before ? exposures(before, view) : null), [before, view])
   const changes: Change[] = was
     ? targets.map((t, i) => ({ label: t.label, before: was[t.label] ?? 0, after: sizes[i], special: t.special }))
-      .filter((c) => !c.special && Math.abs(c.after - c.before) >= 0.0005)
+      .filter((c) => !c.special && shortPercent(c.after) !== shortPercent(c.before))
       .sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before))
     : []
 
@@ -106,8 +114,8 @@ export function Portfolio({ analysis, analysed, positions, labels, colors, befor
     const size = Math.min(least, height / Math.max(nodes.length, 1))
     return spread(nodes.map((n) => n.at + n.size / 2), nodes.map(() => size), height)
   }
-  const sourceAt = labelsAt(sources.nodes, phone ? 50 : 40)
-  const endAt = labelsAt(ends.nodes, phone ? 54 : 38)
+  const sourceAt = labelsAt(sources.nodes, phone ? 64 : 40)
+  const endAt = labelsAt(ends.nodes, phone ? 62 : 38)
   const centre = (n: { at: number; size: number }) => n.at + n.size / 2
 
   const best = targets.reduce((top, t, i) => (!t.special && (top < 0 || sizes[i] > sizes[top]) ? i : top), -1)
@@ -139,7 +147,7 @@ export function Portfolio({ analysis, analysed, positions, labels, colors, befor
     onChange(moveBetween(start, index, Math.round((start[index].weight + distance / scale) * 200) / 200), !moved)
     drag.current.moved = true
   }
-  const learned = () => { setTaught(true); localStorage.setItem('dragged', 'yes') }
+  const learned = () => { setTaught(true); remember('dragged', 'yes') }
   const endDrag = () => {
     if (drag.current?.moved) learned()
     drag.current = null
@@ -154,7 +162,7 @@ export function Portfolio({ analysis, analysed, positions, labels, colors, befor
   }
 
   const trace = () => {
-    if (!active) return comparedWith && view !== 'equity_sector' ? `Small figures: difference from ${comparedWith}, in points.` : 'Point at a name to follow its money. Select a holding to edit it.'
+    if (!active) return comparedWith && view !== 'equity_sector' ? `Small figures: difference from ${comparedWith}, in points.` : TOUCH ? 'Tap a name on the right to follow its money, or a holding to edit it.' : 'Point at a name to follow its money. Select a holding to edit it.'
     const own = links.filter(lit).sort((a, b) => b.weight - a.weight)
     const other = (l: (typeof own)[number]) => (active.side === 'source' ? display(targets[l.target].label) : labels[l.source])
     const parts = own.slice(0, 4).map((l) => `${other(l)} ${shortPercent(l.weight)}`)
@@ -162,7 +170,8 @@ export function Portfolio({ analysis, analysed, positions, labels, colors, befor
   }
   const hover = (side: 'source' | 'target', index: number) => ({
     onPointerEnter: () => !drag.current && setActive({ side, index }),
-    onPointerLeave: () => setActive(null),
+    // Lifting a finger also counts as leaving; the effect above clears it at the next tap
+    onPointerLeave: (e: PointerEvent) => { if (e.pointerType !== 'touch' || side === 'source') setActive(null) },
     onFocus: () => setActive({ side, index }),
     onBlur: () => setActive(null),
   })

@@ -1,14 +1,18 @@
 <!doctype html>
-<html lang="en">
+<!-- translate="no": translators replace the text nodes that React updates, which breaks the page -->
+<html lang="en" translate="no">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="google" content="notranslate" />
     <title>Portfolio X-Ray</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23191919'/%3E%3Cpath d='M6 9c10 0 10 5 20 5M6 16c10 0 10 7 20 7' stroke='%23338ced' stroke-width='4' fill='none'/%3E%3C/svg%3E" />
     <script>
       // Before first paint, so a chosen theme doesn't flash
-      const theme = localStorage.getItem('theme')
-      if (theme) document.documentElement.dataset.theme = theme
+      try {
+        const theme = localStorage.getItem('theme')
+        if (theme) document.documentElement.dataset.theme = theme
+      } catch {} // site data is blocked
     </script>
   </head>
   <body>

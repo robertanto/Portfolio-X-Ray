@@ -1,4 +1,5 @@
 import type { Position, Start } from './api'
+import { recall, remember } from './storage'
 
 /** Stands in for the server in the demo: the same requests, answered in the browser. */
 
@@ -21,7 +22,7 @@ const ask = (path: string, body?: unknown) => new Promise<Answer>((resolve, reje
 })
 
 const saved = (): Record<string, Position[]> => {
-  try { return JSON.parse(localStorage.getItem(SCENARIOS) ?? '{}') } catch { return {} }
+  try { return JSON.parse(recall(SCENARIOS) ?? '{}') } catch { return {} }
 }
 
 /** One request at a time, so those given up on while waiting never run */
@@ -42,7 +43,7 @@ export function answer(path: string, body?: unknown, signal?: AbortSignal): Prom
     }
     if (path === 'scenarios' && result.status < 300) {
       const { name } = result.data as { name: string }
-      localStorage.setItem(SCENARIOS, JSON.stringify({ ...saved(), [name]: (body as { positions: Position[] }).positions }))
+      remember(SCENARIOS, JSON.stringify({ ...saved(), [name]: (body as { positions: Position[] }).positions }))
     }
     return result
   })

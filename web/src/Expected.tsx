@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { WORLD_NAME } from './api'
 import { positionColor, shortPercent } from './format'
 import { DEFAULTS, estimate, expected, keyOf, type Assumptions, type Estimate } from './numbers'
+import { recall, remember } from './storage'
 import type { NumbersProps } from './Value'
 
 const STORED = 'assumptions'
@@ -10,14 +11,14 @@ const STORED = 'assumptions'
 export function useAssumptions() {
   const [assumptions, setAssumptions] = useState<Assumptions>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORED) ?? '')
+      const saved = JSON.parse(recall(STORED) ?? '')
       const own = Object.entries(saved.own ?? {}).filter(([, v]) => Number.isFinite(v)) as [string, number][]
       return { inflation: Number.isFinite(saved.inflation) ? saved.inflation : DEFAULTS.inflation, own: Object.fromEntries(own) }
     } catch {
       return DEFAULTS
     }
   })
-  useEffect(() => localStorage.setItem(STORED, JSON.stringify(assumptions)), [assumptions])
+  useEffect(() => remember(STORED, JSON.stringify(assumptions)), [assumptions])
   return [assumptions, setAssumptions] as const
 }
 

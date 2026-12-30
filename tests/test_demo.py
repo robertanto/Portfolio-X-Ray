@@ -29,6 +29,8 @@ print(json.dumps({
     "save": get("scenarios", {"name": "Mine", "positions": mine}),
     "again": get("scenarios", {"name": "Mine", "positions": mine}),
     "load": get("scenarios/Mine"),
+    "save_spaced": get("scenarios", {"name": "Più Europa", "positions": mine}),
+    "load_spaced": get("scenarios/Pi%C3%B9%20Europa"),
     "real_fund": get("analyze", {"positions": [{"url": "https://www.ishares.com/x", "weight": 1}]}),
     "bad_weight": get("analyze", {"positions": [{"name": "x", "weight": -1}]}),
     "nowhere": get("nowhere"),
@@ -76,6 +78,9 @@ def test_funds_that_should_overlap_do(answers):
 def test_scenarios_and_errors(answers):
     assert answers["save"]["data"]["scenarios"] == ["Mine"] and answers["again"]["status"] == 409
     assert answers["load"]["data"] == answers["start"]["positions"]
+    # Names arrive the way web addresses spell them
+    assert answers["save_spaced"]["data"]["name"] == "Più Europa"
+    assert answers["load_spaced"]["data"] == answers["start"]["positions"]
     assert answers["holdings"]["data"]["count"] > 0
     assert (answers["real_fund"]["status"], answers["bad_weight"]["status"], answers["nowhere"]["status"]) == (422, 422, 404)
 

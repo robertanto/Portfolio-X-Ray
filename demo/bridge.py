@@ -10,6 +10,7 @@ import re
 import sys
 import types
 from datetime import date
+from urllib.parse import unquote
 
 import pydantic
 
@@ -85,7 +86,7 @@ def handle(path: str, body: str = "") -> str:
     else:
         return json.dumps({"status": 404, "data": {"detail": "Not found"}})
     try:
-        arguments = match.groupdict()
+        arguments = {name: unquote(value) for name, value in match.groupdict().items()}
         if body:
             arguments["request"] = function.__annotations__["request"](**json.loads(body))
         data, status = function(**arguments), 200

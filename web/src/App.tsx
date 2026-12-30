@@ -13,6 +13,8 @@ import { keyOf, type Assumptions } from './numbers'
 import { Overlap } from './Overlap'
 import { Portfolio } from './Portfolio'
 import { Risk } from './Risk'
+import { remember } from './storage'
+import { PHONE } from './touch'
 import { Value, type NumbersProps, type Rival } from './Value'
 import { scaleTo100, toWeight, totalOf } from './weights'
 import { World } from './World'
@@ -194,7 +196,7 @@ export function App() {
             </label>
             {!DEMO && <button disabled={busy || !start} title="Download the latest holdings from the fund providers"
               onClick={() => { refresh.current = refreshMarket.current = true; setBefore(null); retry() }}>
-              {busy && refresh.current ? 'Refreshing…' : 'Refresh data'}
+              {busy && refresh.current ? 'Refreshing…' : PHONE ? 'Refresh' : 'Refresh data'}
             </button>}
             <ThemeButton />
           </div>
@@ -288,7 +290,7 @@ function Details({ analysis, busy, positions, colors, comparedWith, numbers, wai
     <div className="details" data-busy={busy}>
       <nav className="sections" aria-label="Sections">
         {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
-        {DEMO && <span className="invented">Invented data</span>}
+        {DEMO && <span className="invented">Invented<span className="wide"> data</span></span>}
       </nav>
 
       <section id="world" className="band film">
@@ -420,7 +422,7 @@ function ThemeButton() {
     const root = document.documentElement
     const current = root.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
     root.dataset.theme = current === 'dark' ? 'light' : 'dark'
-    localStorage.setItem('theme', root.dataset.theme)
+    remember('theme', root.dataset.theme)
   }
-  return <button title="Light or dark for the lower half of the page" onClick={toggle}>Switch theme</button>
+  return <button title="Light or dark for the lower half of the page" onClick={toggle}>{PHONE ? 'Theme' : 'Switch theme'}</button>
 }

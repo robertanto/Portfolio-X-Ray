@@ -5,7 +5,7 @@ import { company, percent, positionColor, type Colors } from './format'
 
 type Node = { entry?: Entry; children?: Node[] }
 
-/** The name, or its first word, as large as fits without breaking a word; null if neither does. */
+/** The name, or its first word, as large as fits without breaking a word. Otherwise its beginning, or null in the tiniest tiles. */
 function fitText(name: string, width: number, height: number) {
   for (const words of [name, name.split(' ')[0]]) {
     const longest = Math.max(...words.split(' ').map((word) => word.length))
@@ -13,7 +13,7 @@ function fitText(name: string, width: number, height: number) {
     const lines = Math.ceil((words.length * size * 0.6) / width)
     if (size >= 11.5 && lines * size * 1.1 <= height) return { words, size, height: lines * size * 1.1 }
   }
-  return null
+  return width >= 40 && height >= 13 ? { words: name.split(' ')[0], size: 11.5, height: 13 } : null
 }
 
 /** The largest companies by size. The strip along each tile shows which funds hold it. */

@@ -1,11 +1,12 @@
 import { geoNaturalEarth1, geoPath } from 'd3-geo'
 import type { FeatureCollection, Geometry } from 'geojson'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type PointerEvent } from 'react'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import atlas from 'world-atlas/countries-110m.json'
 import type { Entry } from './api'
 import { company, percent } from './format'
+import { TOUCH } from './touch'
 
 /** Map names that differ from the ones in the fund data */
 const NAMES: Record<string, string> = {
@@ -44,7 +45,8 @@ export function World({ entries, comparedWith }: { entries: Entry[]; comparedWit
       'data-over': over === name,
       style: weight > 0 ? { fill: fill(weight) } : undefined,
       onPointerEnter: () => setOver(name),
-      onPointerLeave: () => setOver(null),
+      // Lifting a finger also counts as leaving
+      onPointerLeave: (e: PointerEvent) => { if (e.pointerType !== 'touch') setOver(null) },
     }
   }
   const entry = over ? byName.get(over) : undefined
@@ -52,7 +54,8 @@ export function World({ entries, comparedWith }: { entries: Entry[]; comparedWit
 
   return (
     <figure className="world">
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="World map of your country exposure. The list beside it has the figures.">
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="World map of your country exposure. The list beside it has the figures."
+        onPointerDown={(e) => { if (e.target === e.currentTarget) setOver(null) }}>
         {shapes.map((s) => <path key={s.name} d={s.d} {...props(s.name)} />)}
         {Object.entries(SMALL).filter(([name]) => (byName.get(name)?.weight ?? 0) > 0).map(([name, at]) => {
           const [x, y] = projection(at)!
@@ -67,7 +70,7 @@ export function World({ entries, comparedWith }: { entries: Entry[]; comparedWit
               {main && main[1] > 0 && <> mostly from {company(main[0])}</>}
               {comparedWith && <> ({comparedWith} {percent(entry?.reference ?? 0)})</>}
             </>
-          ) : 'Point at a country for its share of your portfolio.'}
+          ) : `${TOUCH ? 'Tap' : 'Point at'} a country for its share of your portfolio.`}
         </p>
         <span className="scale" aria-hidden="true">{STEPS.map((c, i) => <span key={c}><i style={{ background: c }} />{i === 0 ? '0' : +(LIMITS[i - 1] * 100).toFixed(2)}{i === STEPS.length - 1 ? '%+' : ''}</span>)}</span>
       </figcaption>
